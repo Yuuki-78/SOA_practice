@@ -1,7 +1,10 @@
 package models;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.math.BigDecimal;
 
+/** Mô hình dữ liệu chi tiết đơn, gồm giá bán và giá vốn được lưu tại thời điểm bán. */
 public class OrderItem {
     private Integer id;
     private Integer orderId;
@@ -9,19 +12,21 @@ public class OrderItem {
     private String productName;
     private Integer quantity;
     private BigDecimal unitPrice;
+    private BigDecimal unitCost;
     private BigDecimal totalPrice;
 
     // Constructors
     public OrderItem() {}
 
     public OrderItem(Integer id, Integer orderId, Integer productId, String productName, 
-                     Integer quantity, BigDecimal unitPrice, BigDecimal totalPrice) {
+                     Integer quantity, BigDecimal unitPrice, BigDecimal unitCost, BigDecimal totalPrice) {
         this.id = id;
         this.orderId = orderId;
         this.productId = productId;
         this.productName = productName;
         this.quantity = quantity;
         this.unitPrice = unitPrice;
+        this.unitCost = unitCost;
         this.totalPrice = totalPrice;
     }
 
@@ -34,6 +39,7 @@ public class OrderItem {
         this.id = id;
     }
 
+    @JsonProperty("order_id")
     public Integer getOrderId() {
         return orderId;
     }
@@ -42,6 +48,7 @@ public class OrderItem {
         this.orderId = orderId;
     }
 
+    @JsonProperty("product_id")
     public Integer getProductId() {
         return productId;
     }
@@ -50,6 +57,7 @@ public class OrderItem {
         this.productId = productId;
     }
 
+    @JsonProperty("product_name")
     public String getProductName() {
         return productName;
     }
@@ -66,6 +74,7 @@ public class OrderItem {
         this.quantity = quantity;
     }
 
+    @JsonProperty("unit_price")
     public BigDecimal getUnitPrice() {
         return unitPrice;
     }
@@ -74,6 +83,16 @@ public class OrderItem {
         this.unitPrice = unitPrice;
     }
 
+    @JsonProperty("unit_cost")
+    public BigDecimal getUnitCost() {
+        return unitCost;
+    }
+
+    public void setUnitCost(BigDecimal unitCost) {
+        this.unitCost = unitCost;
+    }
+
+    @JsonProperty("total_price")
     public BigDecimal getTotalPrice() {
         return totalPrice;
     }

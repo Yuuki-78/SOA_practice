@@ -1,175 +1,127 @@
-# Order Management Service
+# OrderService — quản lý đơn hàng
 
-Service quản lý đơn hàng (Order Management) trong kiến trúc SOA.
+OrderService chạy tại `http://localhost:9002`, quản lý đơn hàng và chi tiết đơn. Khi thêm hoặc thay đổi số lượng sản phẩm, service gọi ProductService (`http://localhost:9001`) để kiểm tra và cập nhật tồn kho. Dữ liệu của service hiện nằm trong database dùng chung `soa_sales`.
 
-## Thông tin
+## Xác thực và quyền
 
-- **Port**: 9002
-- **Database**: soa_order
-- **Framework**: Play Framework (Java)
+Các API bên dưới yêu cầu:
 
-## Cài đặt
-
-### 1. Tạo database
-
-Chạy script SQL trong file `conf/sql/soa_order.sql` để tạo database và tables:
-
-```bash
-# Sử dụng SQL Server Management Studio hoặc sqlcmd
-sqlcmd -S localhost -U sa -P 123456 -i conf/sql/soa_order.sql
+```http
+Authorization: Bearer <JWT>
+Content-Type: application/json
 ```
 
-### 2. Cài đặt dependencies
+Lấy JWT từ `POST http://localhost:9000/auth/login`. `admin` có toàn quyền. `staff` được quản lý đơn, chi tiết đơn và xem dữ liệu nhưng không được gọi API xóa; chỉ `admin` được xóa đơn/chi tiết. Chỉ `admin` được gửi `unit_price` khi cập nhật một chi tiết đơn.
 
-```bash
-sbt update
-```
+## Vòng đời đơn hàng
 
-### 3. Chạy service
+- `POST /orders` nhận `customer_name`, `customer_email` và luôn tạo đơn ở trạng thái `pending`.
+- Chỉ được thêm, sửa hoặc xóa chi tiết khi đơn còn `pending`.
+- Chuyển `pending` sang `completed` chỉ khi đơn có ít nhất một chi tiết. Việc thanh toán/vận chuyển bên thứ ba được giả định đã hoàn tất trước khi client gửi trạng thái này.
+- Có thể chuyển `pending` sang `cancelled`; tồn kho các mặt hàng của đơn được hoàn lại.
+- Không chuyển trạng thái từ `completed` hoặc `cancelled` sang trạng thái khác.
+- Xóa đơn `pending` sẽ hoàn lại tồn kho. Xóa đơn ở trạng thái khác không hoàn tồn kho.
 
-```bash
-sbt run
-```
-
-Service sẽ chạy tại: http://localhost:9002
-
-## API Endpoints
-
-### Orders (Đơn hàng)
+## API
 
 | Method | Endpoint | Mô tả |
-|--------|----------|-------|
-| GET | /orders | Lấy danh sách tất cả đơn hàng |
-| GET | /orders/:id | Lấy thông tin chi tiết một đơn hàng |
-| POST | /orders | Tạo đơn hàng mới |
-| PUT | /orders/:id | Cập nhật trạng thái đơn hàng |
-| DELETE | /orders/:id | Xóa một đơn hàng |
+|---|---|---|
+| `GET` | `/orders` | Liệt kê đơn hàng mới nhất trước |
+| `GET` | `/orders/:id` | Lấy một đơn hàng |
+| `POST` | `/orders` | Tạo đơn `pending` |
+| `PUT` | `/orders/:id` | Cập nhật trạng thái |
+| `DELETE` | `/orders/:id` | Xóa đơn (admin) |
+| `GET` | `/order_items` | Liệt kê chi tiết đơn |
+| `GET` | `/order_items/:id` | Lấy một chi tiết đơn |
+| `POST` | `/order_items` | Thêm sản phẩm vào đơn `pending` |
+| `PUT` | `/order_items/:id` | Cập nhật số lượng; admin có thể cập nhật thêm giá bán |
+| `DELETE` | `/order_items/:id` | Xóa chi tiết và hoàn tồn kho (admin; đơn phải `pending`) |
 
-### Order Items (Chi tiết đơn hàng)
+Các endpoint `GET /order_items` trả về danh sách chung; lọc theo `order_id` ở client khi cần xem các sản phẩm của một đơn.
 
-| Method | Endpoint | Mô tả |
-|--------|----------|-------|
-| GET | /order_items | Lấy danh sách tất cả mặt hàng |
-| GET | /order_items/:id | Lấy thông tin chi tiết một mặt hàng |
-| POST | /order_items | Tạo mặt hàng mới (tự động kiểm tra tồn kho) |
-| PUT | /order_items/:id | Cập nhật mặt hàng |
-| DELETE | /order_items/:id | Xóa một mặt hàng |
+## Quy trình đặt hàng qua API
 
-## Xác thực
+### 1. Tạo đơn
 
-Tất cả API yêu cầu JWT token trong header:
-
-```
-Authorization: Bearer <your-jwt-token>
-```
-
-Lấy token từ AuthService (port 9000):
-
-```bash
-POST http://localhost:9000/auth/login
-{
-  "username": "admin",
-  "password": "admin123"
-}
-```
-
-## Ví dụ sử dụng
-
-### 1. Tạo đơn hàng mới
-
-```bash
+```http
 POST http://localhost:9002/orders
-Authorization: Bearer <token>
+Authorization: Bearer <JWT>
 Content-Type: application/json
 
 {
   "customer_name": "Nguyen Van A",
-  "customer_email": "a@gmail.com",
-  "status": "pending"
+  "customer_email": "a@example.com"
 }
 ```
 
-### 2. Thêm sản phẩm vào đơn hàng (tự động kiểm tra tồn kho)
+Response thành công có `id` của đơn mới; trạng thái ban đầu là `pending`, tổng tiền bằng 0.
 
-```bash
+### 2. Thêm từng sản phẩm
+
+```http
 POST http://localhost:9002/order_items
-Authorization: Bearer <token>
+Authorization: Bearer <JWT>
 Content-Type: application/json
 
 {
-  "order_id": 1,
-  "product_id": 1,
+  "order_id": 12,
+  "product_id": 3,
   "quantity": 2
 }
 ```
 
-**Lưu ý**: API này sẽ:
-- Gọi ProductService để lấy thông tin sản phẩm
-- Kiểm tra tồn kho
-- Tự động tính giá và cập nhật tổng tiền đơn hàng
+Request chỉ cần ID và số lượng. OrderService sẽ:
 
-### 3. Cập nhật trạng thái đơn hàng
+1. Lấy sản phẩm từ ProductService bằng `GET /products/:id`.
+2. Từ chối nếu số lượng tồn không đủ.
+3. Cập nhật tồn kho qua `PUT /products/:id`.
+4. Lưu `product_name`, `unit_price`, `unit_cost` tại thời điểm đặt hàng, cùng `total_price = unit_price × quantity`.
+5. Tính lại `orders.total_amount` từ các chi tiết đơn.
 
-```bash
-PUT http://localhost:9002/orders/1
-Authorization: Bearer <token>
+Không gửi giá từ client khi tạo chi tiết và **không gọi thêm `PUT /products/:id` để trừ kho**. OrderService đã điều chỉnh kho; gọi thêm sẽ trừ hai lần.
+
+### 3. Hoàn tất hoặc hủy đơn
+
+Sau khi quy trình thanh toán/vận chuyển giả định đã hoàn tất:
+
+```http
+PUT http://localhost:9002/orders/12
+Authorization: Bearer <JWT>
 Content-Type: application/json
 
-{
-  "status": "completed"
-}
+{ "status": "completed" }
 ```
 
-### 4. Lấy danh sách đơn hàng
+Để hủy đơn đang chờ, dùng `{"status":"cancelled"}`. Tồn kho được hoàn lại khi hủy. Trạng thái chỉ nhận `pending`, `completed` hoặc `cancelled`; hoàn tất đơn rỗng trả về HTTP `409`.
 
-```bash
-GET http://localhost:9002/orders
-Authorization: Bearer <token>
+### 4. Sửa chi tiết đang chờ
+
+Nhân viên có thể điều chỉnh số lượng:
+
+```http
+PUT http://localhost:9002/order_items/25
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+{ "quantity": 4 }
 ```
 
-## Tích hợp với các service khác
+Tồn kho được điều chỉnh theo phần chênh lệch và tổng tiền đơn được tính lại. Quản trị viên có thể gửi thêm `unit_price`; giá vốn không được sửa qua API này.
 
-- **AuthService** (port 9000): Xác thực JWT token
-- **ProductService** (port 9001): Kiểm tra tồn kho sản phẩm
+## Mô hình dữ liệu trả về
 
-## Cấu trúc Database
+Đơn hàng gồm các trường chính: `id`, `customer_name`, `customer_email`, `total_amount`, `status`, `created_at`, `updated_at`.
 
-### Bảng orders
+Chi tiết đơn gồm: `id`, `order_id`, `product_id`, `product_name`, `quantity`, `unit_price`, `unit_cost`, `total_price`. Các trường tiền sử dụng `DECIMAL(18,2)` trong schema hiện tại.
 
-| Cột | Kiểu | Mô tả |
-|-----|------|-------|
-| id | INT (PK) | ID duy nhất |
-| customer_name | VARCHAR(255) | Tên khách hàng |
-| customer_email | VARCHAR(255) | Email khách hàng |
-| total_amount | DECIMAL(10,2) | Tổng tiền |
-| status | VARCHAR(50) | Trạng thái (pending/completed/cancelled) |
-| created_at | DATETIME | Ngày tạo |
-| updated_at | DATETIME | Ngày cập nhật |
+## Chạy service
 
-### Bảng order_items
+1. Đảm bảo SQL Server và database `soa_sales` đã sẵn sàng; xem [script schema dùng chung](../database/soa_sales.sql).
+2. Kiểm tra kết nối database và `productservice.url` trong `conf\application.conf`.
+3. Từ thư mục service chạy:
 
-| Cột | Kiểu | Mô tả |
-|-----|------|-------|
-| id | INT (PK) | ID duy nhất |
-| order_id | INT (FK) | ID đơn hàng |
-| product_id | INT | ID sản phẩm |
-| product_name | VARCHAR(255) | Tên sản phẩm |
-| quantity | INT | Số lượng |
-| unit_price | DECIMAL(10,2) | Giá đơn vị |
-| total_price | DECIMAL(10,2) | Tổng giá |
+```powershell
+sbt run
+```
 
-## Troubleshooting
-
-### Không kết nối được database
-
-Kiểm tra:
-- SQL Server đang chạy
-- Database `soa_order` đã được tạo
-- Username/password trong `conf/application.conf` đúng
-
-### Không gọi được ProductService
-
-Kiểm tra:
-- ProductService (port 9001) đang chạy
-- URL trong `conf/application.conf` đúng
-- JWT token hợp lệ
+Service lắng nghe tại http://localhost:9002. ProductService phải chạy để thêm/sửa/xóa chi tiết có thay đổi tồn kho.

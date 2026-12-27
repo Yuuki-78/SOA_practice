@@ -5,6 +5,8 @@ version := "1.0-SNAPSHOT"
 
 lazy val root = (project in file(".")).enablePlugins(PlayJava)
 
+PlayKeys.devSettings += "play.server.http.port" -> "9002"
+
 scalaVersion := "2.13.18"
 
 libraryDependencies ++= Seq(

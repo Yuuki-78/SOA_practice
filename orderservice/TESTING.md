@@ -2,13 +2,12 @@
 
 ## Bước 1: Chuẩn bị
 
-### 1.1. Tạo Database
+### 1.1. Tạo database dùng chung
 
-Chạy script SQL:
+Chạy từ thư mục gốc project bằng PowerShell:
 
-```sql
--- File: conf/sql/soa_order.sql
--- Chạy bằng SQL Server Management Studio hoặc sqlcmd
+```powershell
+sqlcmd -S 127.0.0.1,1433 -U sa -P '<SQL_PASSWORD>' -i database\soa_sales.sql -b
 ```
 
 ### 1.2. Khởi động các service cần thiết
@@ -33,7 +32,7 @@ sbt run
 # POST đến AuthService
 curl -X POST http://localhost:9000/auth/login \
   -H "Content-Type: application/json" \
-  -d "{\"username\":\"admin\",\"password\":\"admin123\"}"
+  -d "{\"username\":\"admin\",\"password\":\"123456\"}"
 ```
 
 Response:
@@ -115,10 +114,10 @@ curl -X POST http://localhost:9002/order_items \
 
 **Điều gì xảy ra:**
 1. OrderService gọi ProductService: `GET /products/1`
-2. Lấy thông tin: tên, giá, tồn kho
-3. Kiểm tra: `stock >= quantity`?
-4. Nếu đủ hàng: Tạo order_item và cập nhật total_amount của order
-5. Nếu không đủ: Trả về lỗi "Sản phẩm không đủ tồn kho"
+2. Lấy thông tin: tên, giá bán, giá vốn, số lượng tồn kho (`quantity`)
+3. Kiểm tra tồn kho có đủ số lượng đặt không
+4. Nếu đủ hàng: giảm tồn kho, lưu `unit_price`/`unit_cost` vào order_item và cập nhật total_amount
+5. Nếu không đủ: trả về lỗi và không tạo mặt hàng
 
 ### 4.3. Test trường hợp không đủ hàng
 
@@ -137,7 +136,8 @@ curl -X POST http://localhost:9002/order_items \
 Expected response:
 ```json
 {
-  "error": "Sản phẩm không đủ tồn kho. Còn lại: 5"
+  "error": "Sản phẩm không đủ tồn kho",
+  "available_quantity": 5
 }
 ```
 
@@ -174,7 +174,7 @@ curl -X DELETE http://localhost:9002/order_items/1 \
         "url": "http://localhost:9000/auth/login",
         "body": {
           "mode": "raw",
-          "raw": "{\"username\":\"admin\",\"password\":\"admin123\"}"
+          "raw": "{\"username\":\"admin\",\"password\":\"123456\"}"
         }
       }
     },
@@ -270,15 +270,12 @@ cat conf/application.conf | grep productservice.url
 
 **Giải pháp:**
 - Lấy token mới từ AuthService
-- Đảm bảo `play.http.secret.key` giống nhau trong tất cả service
+- Đảm bảo biến môi trường `SOA_JWT_SECRET` có cùng giá trị ở tất cả service
 
 ### Lỗi: "Không kết nối được database"
 
 **Giải pháp:**
 ```bash
-# Kiểm tra SQL Server
-sqlcmd -S localhost -U sa -P 123456 -Q "SELECT name FROM sys.databases WHERE name = 'soa_order'"
-
-# Nếu chưa có database, chạy script
-sqlcmd -S localhost -U sa -P 123456 -i conf/sql/soa_order.sql
+# Kiểm tra database dùng chung
+sqlcmd -S 127.0.0.1,1433 -U sa -P '<SQL_PASSWORD>' -Q "SELECT name FROM sys.databases WHERE name = 'soa_sales'"
 ```

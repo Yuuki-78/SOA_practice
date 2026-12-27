@@ -3,6 +3,7 @@ package models;
 import java.math.BigDecimal;
 import java.util.Date;
 
+/** Dữ liệu sản phẩm OrderService sử dụng khi đọc danh mục sản phẩm. */
 public class Product {
     private Integer id;
     private String name;

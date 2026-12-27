@@ -1,8 +1,11 @@
 package models;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 
+/** Mô hình dữ liệu tổng doanh thu, chi phí và lợi nhuận của một đơn hàng. */
 public class OrderReport {
     private Integer id;
     private Integer orderId;
@@ -33,6 +36,7 @@ public class OrderReport {
         this.id = id;
     }
 
+    @JsonProperty("order_id")
     public Integer getOrderId() {
         return orderId;
     }
@@ -41,6 +45,7 @@ public class OrderReport {
         this.orderId = orderId;
     }
 
+    @JsonProperty("total_revenue")
     public BigDecimal getTotalRevenue() {
         return totalRevenue;
     }
@@ -49,6 +54,7 @@ public class OrderReport {
         this.totalRevenue = totalRevenue;
     }
 
+    @JsonProperty("total_cost")
     public BigDecimal getTotalCost() {
         return totalCost;
     }
@@ -57,6 +63,7 @@ public class OrderReport {
         this.totalCost = totalCost;
     }
 
+    @JsonProperty("total_profit")
     public BigDecimal getTotalProfit() {
         return totalProfit;
     }
@@ -65,6 +72,7 @@ public class OrderReport {
         this.totalProfit = totalProfit;
     }
 
+    @JsonProperty("created_at")
     public Timestamp getCreatedAt() {
         return createdAt;
     }

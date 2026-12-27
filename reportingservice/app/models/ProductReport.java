@@ -1,12 +1,16 @@
 package models;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.math.BigDecimal;
 
+/** Mô hình dữ liệu doanh số của một sản phẩm và tồn kho tại thời điểm lập báo cáo. */
 public class ProductReport {
     private Integer id;
     private Integer orderReportId;
     private Integer productId;
     private Integer totalSold;
+    private Integer currentStock;
     private BigDecimal revenue;
     private BigDecimal cost;
     private BigDecimal profit;
@@ -15,11 +19,13 @@ public class ProductReport {
     public ProductReport() {}
 
     public ProductReport(Integer id, Integer orderReportId, Integer productId, 
-                        Integer totalSold, BigDecimal revenue, BigDecimal cost, BigDecimal profit) {
+                        Integer totalSold, Integer currentStock,
+                        BigDecimal revenue, BigDecimal cost, BigDecimal profit) {
         this.id = id;
         this.orderReportId = orderReportId;
         this.productId = productId;
         this.totalSold = totalSold;
+        this.currentStock = currentStock;
         this.revenue = revenue;
         this.cost = cost;
         this.profit = profit;
@@ -34,6 +40,7 @@ public class ProductReport {
         this.id = id;
     }
 
+    @JsonProperty("order_report_id")
     public Integer getOrderReportId() {
         return orderReportId;
     }
@@ -42,6 +49,7 @@ public class ProductReport {
         this.orderReportId = orderReportId;
     }
 
+    @JsonProperty("product_id")
     public Integer getProductId() {
         return productId;
     }
@@ -50,12 +58,22 @@ public class ProductReport {
         this.productId = productId;
     }
 
+    @JsonProperty("total_sold")
     public Integer getTotalSold() {
         return totalSold;
     }
 
     public void setTotalSold(Integer totalSold) {
         this.totalSold = totalSold;
+    }
+
+    @JsonProperty("current_stock")
+    public Integer getCurrentStock() {
+        return currentStock;
+    }
+
+    public void setCurrentStock(Integer currentStock) {
+        this.currentStock = currentStock;
     }
 
     public BigDecimal getRevenue() {

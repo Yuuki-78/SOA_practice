@@ -14,17 +14,26 @@ import java.sql.*;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Lưu lại các xử lý CRUD sản phẩm trong mã nguồn OrderService.
+ * Các route sản phẩm hiện do ProductService cung cấp, không phải dịch vụ này.
+ */
 @With(JwtAction.class) // Đảm bảo xác thực qua JWT Token của Bài 2
 public class ProductController extends Controller {
 
     private final Database db;
 
+    /**
+     * Khởi tạo controller với kết nối đến cơ sở dữ liệu.
+     *
+     * @param db cơ sở dữ liệu của ứng dụng
+     */
     @Inject
     public ProductController(Database db) {
         this.db = db;
     }
 
-    // GET /products - Lấy tất cả sản phẩm
+    /** @return danh sách tất cả sản phẩm dưới dạng mảng JSON */
     public Result getAll() {
         List<Product> products = new ArrayList<>();
         db.withConnection(conn -> {
@@ -38,7 +47,12 @@ public class ProductController extends Controller {
         return ok(Json.toJson(products));
     }
 
-    // GET /products/:id - Lấy chi tiết 1 sản phẩm
+    /**
+     * Lấy thông tin một sản phẩm theo ID.
+     *
+     * @param id ID sản phẩm
+     * @return dữ liệu sản phẩm dạng JSON hoặc HTTP 404 nếu không tìm thấy
+     */
     public Result getById(Integer id) {
         Product product = db.withConnection(conn -> {
             String sql = "SELECT * FROM products WHERE id = ?";
@@ -59,7 +73,12 @@ public class ProductController extends Controller {
         return notFound(Json.newObject().put("message", "Không tìm thấy sản phẩm id: " + id));
     }
 
-    // POST /products - Thêm sản phẩm mới
+    /**
+     * Tạo sản phẩm từ thông tin danh mục và số lượng tồn kho được gửi lên.
+     *
+     * @param request yêu cầu JSON chứa thông tin sản phẩm
+     * @return kết quả tạo sản phẩm hoặc lỗi kiểm tra dữ liệu/cơ sở dữ liệu
+     */
     public Result create(Http.Request request) {
         var json = request.body().asJson();
         if (json == null) {
@@ -88,7 +107,13 @@ public class ProductController extends Controller {
         return internalServerError(Json.newObject().put("error", "Không thể thêm sản phẩm"));
     }
 
-    // PUT /products/:id - Cập nhật sản phẩm
+    /**
+     * Cập nhật các trường được cung cấp của sản phẩm.
+     *
+     * @param id ID sản phẩm
+     * @param request yêu cầu JSON chứa các trường cần cập nhật
+     * @return kết quả cập nhật hoặc HTTP 404 nếu không tìm thấy sản phẩm
+     */
     public Result update(Integer id, Http.Request request) {
         var json = request.body().asJson();
         if (json == null) {
@@ -119,7 +144,12 @@ public class ProductController extends Controller {
         return notFound(Json.newObject().put("message", "Không tìm thấy sản phẩm id: " + id));
     }
 
-    // DELETE /products/:id - Xóa sản phẩm
+    /**
+     * Xóa sản phẩm khỏi danh mục.
+     *
+     * @param id ID sản phẩm
+     * @return kết quả xóa hoặc HTTP 404 nếu không tìm thấy sản phẩm
+     */
     public Result delete(Integer id) {
         Boolean success = db.withConnection(conn -> {
             String sql = "DELETE FROM products WHERE id = ?";

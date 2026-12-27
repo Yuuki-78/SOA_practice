@@ -2,34 +2,40 @@
 
 ## Bước 1: Chuẩn bị Database
 
-### Tạo databases trong SQL Server
+Tất cả service dùng chung database `soa_sales`. Mở PowerShell tại thư mục project và chạy script nếu cần tạo lại database:
 
-```sql
--- Mở SQL Server Management Studio hoặc dùng sqlcmd
-
--- Tạo database cho ProductService
-sqlcmd -S localhost -U sa -P 123456 -i productservice\conf\sql\soa_product.sql
-
--- Tạo database cho OrderService
-sqlcmd -S localhost -U sa -P 123456 -i orderservice\conf\sql\soa_order.sql
-
--- Tạo database cho ReportingService
-sqlcmd -S localhost -U sa -P 123456 -i reportingservice\conf\sql\soa_reporting.sql
+```powershell
+sqlcmd -S 127.0.0.1,1433 -U sa -P '<SQL_PASSWORD>' -i database\soa_sales.sql -b
 ```
 
-Hoặc copy-paste SQL scripts vào SQL Server Management Studio:
-- File: `productservice\conf\sql\soa_product.sql`
-- File: `orderservice\conf\sql\soa_order.sql`
+Script tạo các bảng `users`, `products`, `orders`, `order_items`, `orders_reports` và `product_reports`, kèm dữ liệu mẫu có liên kết cho từng nghiệp vụ: 10 users, 10 products, 10 orders, 16 order items và các báo cáo cho đơn đã hoàn thành. Có tài khoản `admin` / `123456`. Chạy lại script không xóa database cũ hoặc chèn lặp bộ dữ liệu mẫu.
 
 ---
 
-## Bước 2: Khởi động tất cả Services
+## Bước 2: Cấu hình thông tin kết nối
+
+Các dịch vụ đọc thông tin đăng nhập SQL Server và khóa ký JWT từ biến môi trường, không lưu credential trong mã nguồn. Trong PowerShell sẽ dùng để khởi động dịch vụ, đặt:
+
+```powershell
+$env:SOA_DB_USERNAME = 'sa'
+$env:SOA_DB_PASSWORD = '<SQL_PASSWORD>'
+$env:SOA_JWT_SECRET = '<chuỗi ngẫu nhiên dài, dùng chung cho cả 4 service>'
+```
+
+Thay các giá trị mẫu bằng thông tin local của bạn. Không commit giá trị thật lên Git. Nếu đã từng công khai credential cũ, hãy đổi mật khẩu SQL Server và tạo khóa JWT mới; commit mới không xóa credential khỏi lịch sử Git.
+
+---
+
+## Bước 3: Khởi động tất cả Services
 
 ### Cách 1: Dùng Batch Script (Khuyến nghị - Tự động)
 
-```bash
-# Double-click file này
-start-all-services.bat
+```powershell
+# Chạy trong cùng PowerShell để dùng JDK 22 và các biến môi trường ở Bước 2
+$env:JAVA_HOME = 'C:\Program Files\Java\jdk-22'
+$env:Path = "$env:JAVA_HOME\bin;$env:Path"
+Set-Location D:\SOA_pratice
+.\start-all-services.bat
 ```
 
 Script sẽ:
@@ -43,39 +49,47 @@ Script sẽ:
 
 ### Cách 2: Start thủ công (Manual)
 
-Mở 3 terminal/PowerShell riêng:
+Mở 4 cửa sổ PowerShell riêng. Đặt lại ba biến môi trường ở Bước 2 trong từng cửa sổ, đặt `JAVA_HOME` nếu cần dùng JDK 22, sau đó chạy `sbt run` trong thư mục service tương ứng:
 
 ```bash
 # Terminal 1
-cd d:\SOA_pratice\authservice
+Set-Location D:\SOA_pratice\authservice
 sbt run
 
 # Terminal 2
-cd d:\SOA_pratice\productservice
+Set-Location D:\SOA_pratice\productservice
 sbt run
 
 # Terminal 3
-cd d:\SOA_pratice\orderservice
+Set-Location D:\SOA_pratice\orderservice
 sbt run
 
 # Terminal 4
-cd d:\SOA_pratice\reportingservice
+Set-Location D:\SOA_pratice\reportingservice
 sbt run
 ```
 
 ---
 
-## Bước 3: Kiểm tra Services đang chạy
+## Bước 4: Kiểm tra Services đang chạy
 
 Mở browser và truy cập:
 - http://localhost:9000 - AuthService ✓
-- http://localhost:9001 - ProductService ✓
+- http://localhost:9001 - Giao diện quản lý bán hàng (đăng nhập `admin` / `123456`) và ProductService API ✓
 - http://localhost:9002 - OrderService ✓
 - http://localhost:9003 - ReportingService ✓
 
+Đăng nhập tại giao diện để quản lý sản phẩm, tạo/cập nhật đơn hàng và xem báo cáo. Các cổng còn lại là API, không phải trang giao diện.
+
+### Tài khoản mẫu và phân quyền
+
+- Quản trị viên: `admin` / `123456` — toàn quyền, có mục **Tài khoản** để đổi vai trò.
+- Nhân viên: `manager` / `123456` — quản lý sản phẩm, xử lý đơn, xem/lập báo cáo; không có quyền xóa dữ liệu hoặc đổi vai trò.
+- Đổi vai trò sẽ thu hồi token hiện tại của tài khoản đó; hãy đăng nhập lại để nhận quyền mới.
+
 ---
 
-## Bước 4: Test APIs
+## Bước 5: Test APIs
 
 ### Cách 1: Dùng Batch Script (Tự động test cơ bản)
 
@@ -105,7 +119,10 @@ Script sẽ tự động:
 3. **Chạy Tests:**
    - Chạy folder "1. Authentication" → Login để lấy token
    - Token sẽ tự động lưu vào environment variable
-   - Chạy các request khác theo thứ tự
+   - Chạy các folder còn lại theo thứ tự để tạo đơn, thêm sản phẩm, hoàn tất đơn và lập báo cáo
+   - Request "Create Product" là tùy chọn; bỏ chọn nếu không muốn thêm sản phẩm kiểm thử
+
+> Collection tạo dữ liệu đơn hàng/báo cáo và làm giảm tồn kho ròng 1 sản phẩm trong quy trình mẫu. Chỉ chạy trên database kiểm thử; không chạy lặp nếu không muốn phát sinh thêm dữ liệu.
 
 ### Cách 3: Dùng curl (Manual)
 
@@ -113,7 +130,7 @@ Script sẽ tự động:
 # 1. Login
 curl -X POST http://localhost:9000/auth/login ^
   -H "Content-Type: application/json" ^
-  -d "{\"username\":\"admin\",\"password\":\"admin123\"}"
+  -d "{\"username\":\"admin\",\"password\":\"123456\"}"
 
 # Response: {"token":"eyJ..."}
 # Copy token này!
@@ -141,7 +158,7 @@ curl -X POST http://localhost:9002/order_items ^
 
 ---
 
-## Bước 5: Dừng tất cả Services
+## Bước 6: Dừng tất cả Services
 
 ### Cách 1: Dùng Batch Script
 
@@ -160,7 +177,7 @@ stop-all-services.bat
 
 ### ✅ Yêu cầu bắt buộc:
 
-- [ ] Database `soa_order` đã được tạo
+- [ ] Database `soa_sales` đã được tạo
 - [ ] Bảng `orders` và `order_items` có dữ liệu mẫu
 - [ ] OrderService chạy trên port 9002
 - [ ] API GET /orders hoạt động
@@ -198,13 +215,13 @@ stop-all-services.bat
 **Kiểm tra:**
 ```bash
 # Test SQL Server connection
-sqlcmd -S localhost -U sa -P 123456 -Q "SELECT @@VERSION"
+sqlcmd -S 127.0.0.1,1433 -U sa -P '<SQL_PASSWORD>' -Q "SELECT @@VERSION"
 ```
 
 **Giải pháp:**
 - Đảm bảo SQL Server đang chạy
 - Kiểm tra username/password trong `conf/application.conf`
-- Đảm bảo databases đã được tạo
+- Đảm bảo database `soa_sales` đã được tạo bằng `database\soa_sales.sql`
 
 ### Lỗi: "Port already in use"
 
@@ -221,7 +238,7 @@ taskkill /PID <PID_NUMBER> /F
 
 **Giải pháp:**
 - Lấy token mới từ AuthService
-- Đảm bảo `play.http.secret.key` giống nhau trong tất cả service
+- Đảm bảo biến môi trường `SOA_JWT_SECRET` có cùng giá trị ở tất cả service
 
 ### Lỗi: "Không thể lấy thông tin sản phẩm từ ProductService"
 
@@ -242,7 +259,7 @@ curl http://localhost:9001/products/1 ^
 
 - **README.md** - Chi tiết về OrderService
 - **TESTING.md** - Hướng dẫn test chi tiết
-- **orderservice/conf/sql/soa_order.sql** - Database schema
+- **database/soa_sales.sql** - Schema dùng chung cho toàn hệ thống
 
 ---
 
@@ -264,9 +281,11 @@ curl http://localhost:9001/products/1 ^
 5. Thêm sản phẩm vào đơn
    └─> POST /order_items → OrderService tự động:
        ├─> Gọi ProductService kiểm tra sản phẩm
-       ├─> Kiểm tra tồn kho
-       ├─> Tính giá
+       ├─> Kiểm tra và cập nhật tồn kho
+       ├─> Lưu giá bán và giá vốn tại thời điểm đặt hàng
        └─> Cập nhật tổng tiền đơn hàng
+
+   Không gọi PUT /products/:id để trừ kho lần nữa từ client; OrderService đã cập nhật ProductService trong bước này.
 
 6. Xem đơn hàng
    └─> GET /orders/1 → Xem chi tiết đơn đã tạo
@@ -274,7 +293,10 @@ curl http://localhost:9001/products/1 ^
 7. Cập nhật trạng thái
    └─> PUT /orders/1 {"status":"completed"}
 
-8. Test case không đủ hàng
+8. Tạo báo cáo
+   ├─> POST /reports/orders {"order_id":1} → nhận order_report_id
+   └─> POST /reports/products với order_report_id và danh sách sản phẩm đã bán
+9. Test case không đủ hàng
    └─> POST /order_items {quantity: 9999}
        └─> ❌ Error: "Sản phẩm không đủ tồn kho"
 ```

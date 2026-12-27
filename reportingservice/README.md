@@ -1,213 +1,107 @@
-# Reporting Service
+# ReportingService — báo cáo bán hàng
 
-Service báo cáo và thống kê doanh thu, chi phí, lợi nhuận trong kiến trúc SOA.
+ReportingService chạy tại `http://localhost:9003`, lưu báo cáo doanh thu, chi phí và lợi nhuận theo đơn hàng và theo sản phẩm. Service đọc đơn hàng/chi tiết qua OrderService (`http://localhost:9002`) và đọc tồn kho hiện tại từ ProductService (`http://localhost:9001`). Database dùng chung hiện tại là `soa_sales`.
 
-## Thông tin
+## Xác thực và quyền
 
-- **Port**: 9003
-- **Database**: soa_reporting
-- **Framework**: Play Framework (Java)
+Mọi API yêu cầu JWT trong header:
 
-## Tính năng
-
-### Báo cáo Đơn hàng (Order Reports)
-- Tự động tính toán tổng doanh thu, chi phí, lợi nhuận của đơn hàng
-- Tích hợp với OrderService để lấy thông tin đơn hàng và order_items
-- Tích hợp với ProductService để lấy giá cost của sản phẩm
-
-### Báo cáo Sản phẩm (Product Reports)
-- Thống kê số lượng bán được theo sản phẩm
-- Tính doanh thu, chi phí, lợi nhuận theo sản phẩm
-- Liên kết với báo cáo đơn hàng
-
-## Cài đặt
-
-### 1. Tạo database
-
-```bash
-sqlcmd -S localhost -U sa -P 123456 -i conf/sql/soa_reporting.sql
+```http
+Authorization: Bearer <JWT>
+Content-Type: application/json
 ```
 
-### 2. Chạy service
+Lấy token tại `POST http://localhost:9000/auth/login`. Cả `admin` và `staff` có thể xem và tạo báo cáo; chỉ `admin` được xóa báo cáo.
 
-```bash
-sbt run
-```
+## Quy trình lập báo cáo
 
-Service sẽ chạy tại: http://localhost:9003
+Chỉ lập báo cáo cho đơn `completed` có ít nhất một sản phẩm. Trong quy trình giao diện, dữ liệu sản phẩm được nhóm theo `product_id` từ các chi tiết đơn; doanh thu và chi phí được tính bằng giá đã chụp lúc bán. Tạo báo cáo theo thứ tự sau:
 
-## API Endpoints
+1. Tạo báo cáo đơn hàng bằng `POST /reports/orders`.
+2. Dùng ID báo cáo trả về làm `order_report_id` để tạo các báo cáo sản phẩm bằng `POST /reports/products`.
+3. Tra cứu bằng các API GET.
 
-### Order Reports
+### Báo cáo đơn hàng
 
-| Method | Endpoint | Mô tả |
-|--------|----------|-------|
-| GET | /reports/orders | Lấy danh sách tất cả báo cáo đơn hàng |
-| GET | /reports/orders/:id | Lấy chi tiết báo cáo đơn hàng |
-| POST | /reports/orders | Tạo báo cáo đơn hàng mới (tự động tính toán) |
-| DELETE | /reports/orders/:id | Xóa báo cáo đơn hàng |
-
-### Product Reports
-
-| Method | Endpoint | Mô tả |
-|--------|----------|-------|
-| GET | /reports/products | Lấy danh sách tất cả báo cáo sản phẩm |
-| GET | /reports/products/:id | Lấy chi tiết báo cáo sản phẩm |
-| POST | /reports/products | Tạo báo cáo sản phẩm thủ công |
-| DELETE | /reports/products/:id | Xóa báo cáo sản phẩm |
-
-## Xác thực
-
-Tất cả API yêu cầu JWT token:
-
-```
-Authorization: Bearer <your-jwt-token>
-```
-
-## Ví dụ sử dụng
-
-### 1. Tạo báo cáo cho đơn hàng
-
-```bash
+```http
 POST http://localhost:9003/reports/orders
-Authorization: Bearer <token>
+Authorization: Bearer <JWT>
+Content-Type: application/json
+
+{ "order_id": 12 }
+```
+
+ReportingService đọc đơn từ OrderService, chỉ chấp nhận trạng thái `completed`, sau đó tính:
+
+```text
+total_revenue = SUM(unit_price × quantity)
+total_cost    = SUM(unit_cost × quantity)
+total_profit  = total_revenue - total_cost
+```
+
+Các giá `unit_price` và `unit_cost` là bản chụp được lưu trong `order_items` khi thêm sản phẩm vào đơn, không phải giá hiện tại của catalog. Response thành công trả về `id` báo cáo cùng các tổng tiền. API tạo báo cáo đơn không tự tạo báo cáo sản phẩm. Gọi lại POST cho cùng một đơn có thể tạo báo cáo đơn trùng; hãy kiểm tra báo cáo hiện có trước khi gửi lại.
+
+### Báo cáo sản phẩm
+
+Gửi một danh sách sản phẩm trong cùng request:
+
+```http
+POST http://localhost:9003/reports/products
+Authorization: Bearer <JWT>
 Content-Type: application/json
 
 {
-  "order_id": 1
+  "order_report_id": 8,
+  "products": [
+    {
+      "product_id": 3,
+      "total_sold": 2,
+      "revenue": 5000000,
+      "cost": 3500000
+    }
+  ]
 }
 ```
 
-**Quy trình tự động:**
-1. Gọi OrderService để lấy thông tin đơn hàng
-2. Lấy danh sách order_items của đơn hàng
-3. Với mỗi order_item:
-   - Tính revenue = unit_price × quantity
-   - Gọi ProductService để lấy giá gốc (cost)
-   - Cost = giá gốc × 0.8 × quantity (giả định)
-   - Profit = revenue - cost
-4. Tổng hợp:
-   - total_revenue = SUM(all revenue)
-   - total_cost = SUM(all cost)
-   - total_profit = total_revenue - total_cost
-5. Lưu vào database cả order report và product reports
+Mỗi phần tử cần `product_id`, `total_sold`, `revenue`, `cost`; ID và số lượng phải lớn hơn 0, số tiền không âm. `order_report_id` phải trỏ tới báo cáo đơn đã tồn tại.
 
-### 2. Xem danh sách báo cáo
+- Client tính `total_sold` bằng tổng số lượng của sản phẩm trong đơn.
+- `revenue` là tổng `unit_price × quantity`; `cost` là tổng `unit_cost × quantity` từ các dòng hàng tương ứng.
+- Service tự tính `profit = revenue - cost`.
+- Service gọi ProductService để chụp `current_stock` tại thời điểm lập báo cáo; không gửi `current_stock` hoặc `profit`.
+- Giao diện thực hiện phép nhóm và tính toán này từ các dòng hàng đã lưu. Khi gọi API trực tiếp, client chịu trách nhiệm gửi đúng số liệu doanh thu/chi phí.
 
-```bash
-GET http://localhost:9003/reports/orders
-Authorization: Bearer <token>
+API cũng chấp nhận một đối tượng sản phẩm đơn lẻ ở cùng cấp với `order_report_id`, nhưng dùng mảng `products` khi gửi nhiều sản phẩm.
+
+## API
+
+| Method | Endpoint | Mô tả |
+|---|---|---|
+| `GET` | `/reports/orders` | Danh sách báo cáo đơn |
+| `GET` | `/reports/orders/:id` | Chi tiết một báo cáo đơn |
+| `POST` | `/reports/orders` | Tạo báo cáo cho đơn đã hoàn thành |
+| `DELETE` | `/reports/orders/:id` | Xóa báo cáo đơn (admin) |
+| `GET` | `/reports/products` | Danh sách các dòng báo cáo sản phẩm |
+| `GET` | `/reports/products/:id` | Chi tiết một dòng báo cáo sản phẩm |
+| `POST` | `/reports/products` | Tạo một hoặc nhiều dòng báo cáo sản phẩm |
+| `DELETE` | `/reports/products/:id` | Xóa dòng báo cáo sản phẩm (admin) |
+
+`GET /reports/products` trả về các dòng báo cáo đã lưu, không phải một tổng doanh số trọn đời theo sản phẩm. Muốn tổng hợp nhiều đơn, cộng các trường `total_sold`, `revenue`, `cost`, `profit` theo `product_id` ở client. Database có view tổng hợp, nhưng hiện chưa có API route công khai cho view đó.
+
+## Dữ liệu báo cáo
+
+Báo cáo đơn gồm: `id`, `order_id`, `total_revenue`, `total_cost`, `total_profit`, `created_at`.
+
+Dòng báo cáo sản phẩm gồm: `id`, `order_report_id`, `product_id`, `total_sold`, `current_stock`, `revenue`, `cost`, `profit`. Các trường tiền dùng `DECIMAL(18,2)` trong schema hiện tại.
+
+## Chạy service
+
+1. Đảm bảo SQL Server và database `soa_sales` đã sẵn sàng; xem [script schema dùng chung](../database/soa_sales.sql).
+2. Kiểm tra `orderservice.url`, `productservice.url` và cấu hình database trong `conf\application.conf`.
+3. Khởi chạy OrderService và ProductService trước, sau đó chạy từ thư mục service:
+
+```powershell
+sbt run
 ```
 
-Response:
-```json
-[
-  {
-    "id": 1,
-    "order_id": 1,
-    "total_revenue": 1500000.00,
-    "total_cost": 1200000.00,
-    "total_profit": 300000.00,
-    "created_at": "2024-11-16T10:00:00"
-  }
-]
-```
-
-### 3. Xem báo cáo sản phẩm
-
-```bash
-GET http://localhost:9003/reports/products
-Authorization: Bearer <token>
-```
-
-Response:
-```json
-[
-  {
-    "id": 1,
-    "order_report_id": 1,
-    "product_id": 1,
-    "total_sold": 2,
-    "revenue": 1500000.00,
-    "cost": 1200000.00,
-    "profit": 300000.00
-  }
-]
-```
-
-## Tích hợp với các service khác
-
-- **AuthService** (port 9000): Xác thực JWT token
-- **ProductService** (port 9001): Lấy thông tin sản phẩm và giá cost
-- **OrderService** (port 9002): Lấy thông tin đơn hàng và order_items
-
-## Công thức tính toán
-
-### Doanh thu (Revenue)
-```
-revenue = unit_price × quantity
-```
-
-### Chi phí (Cost)
-```
-cost = product_cost × 0.8 × quantity
-// Giả định cost = 80% giá bán
-```
-
-### Lợi nhuận (Profit)
-```
-profit = revenue - cost
-```
-
-### Tổng báo cáo đơn hàng
-```
-total_revenue = SUM(revenue của tất cả sản phẩm trong đơn)
-total_cost = SUM(cost của tất cả sản phẩm trong đơn)
-total_profit = total_revenue - total_cost
-```
-
-## Database Schema
-
-### Bảng orders_reports
-
-| Cột | Kiểu | Mô tả |
-|-----|------|-------|
-| id | INT (PK) | ID báo cáo |
-| order_id | INT | ID đơn hàng |
-| total_revenue | DECIMAL(10,2) | Tổng doanh thu |
-| total_cost | DECIMAL(10,2) | Tổng chi phí |
-| total_profit | DECIMAL(10,2) | Tổng lợi nhuận |
-| created_at | DATETIME | Ngày tạo |
-
-### Bảng product_reports
-
-| Cột | Kiểu | Mô tả |
-|-----|------|-------|
-| id | INT (PK) | ID báo cáo sản phẩm |
-| order_report_id | INT (FK) | ID báo cáo đơn hàng |
-| product_id | INT | ID sản phẩm |
-| total_sold | INT | Tổng số lượng bán |
-| revenue | DECIMAL(10,2) | Doanh thu |
-| cost | DECIMAL(10,2) | Chi phí |
-| profit | DECIMAL(10,2) | Lợi nhuận |
-
-## Troubleshooting
-
-### Lỗi: "Không tìm thấy đơn hàng"
-
-**Nguyên nhân:**
-- OrderService không chạy
-- Order ID không tồn tại
-- Token không có quyền truy cập
-
-**Giải pháp:**
-```bash
-# Kiểm tra OrderService
-curl http://localhost:9002/orders -H "Authorization: Bearer TOKEN"
-```
-
-### Lỗi: "Không thể lấy thông tin sản phẩm"
-
-**Giải pháp:**
-- Đảm bảo ProductService đang chạy
-- Kiểm tra product_id có tồn tại không
+Service lắng nghe tại http://localhost:9003. Nếu một dịch vụ phụ thuộc không chạy hoặc trả dữ liệu không hợp lệ, thao tác lập báo cáo có thể thất bại.

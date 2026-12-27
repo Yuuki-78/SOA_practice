@@ -1,566 +1,115 @@
-# 🏗️ HỆ THỐNG SOA - QUẢN LÝ SẢN PHẨM VÀ ĐỚN HÀNG
+# Intertwined Fate — hệ thống quản lý bán hàng SOA
 
-## 📋 Giới thiệu
+Ứng dụng phục vụ nhân viên và quản trị viên quản lý sản phẩm, tồn kho, đơn hàng và báo cáo bán hàng. Giao diện quản lý chạy tại ProductService; khách hàng không đặt hàng trực tiếp qua một trang checkout công khai. Thanh toán và vận chuyển bên thứ ba chưa được tích hợp: trong phạm vi bài thực hành, nhân viên cập nhật trạng thái đơn sau khi giả định các bước đó đã hoàn tất.
 
-Đây là hệ thống quản lý sản phẩm và đơn hàng được xây dựng theo kiến trúc **SOA (Service-Oriented Architecture)**, bao gồm 4 services độc lập:
+## Các dịch vụ
 
-- **AuthService** - Dịch vụ xác thực người dùng (JWT)
-- **ProductService** - Dịch vụ quản lý sản phẩm
-- **OrderService** - Dịch vụ quản lý đơn hàng
-- **ReportingService** - Dịch vụ báo cáo và thống kê
+| Dịch vụ | Cổng | Trách nhiệm |
+|---|---:|---|
+| AuthService | 9000 | Đăng nhập, phát hành/kiểm tra JWT và quản lý vai trò |
+| ProductService | 9001 | Giao diện Intertwined Fate và API sản phẩm, tồn kho |
+| OrderService | 9002 | Đơn hàng, chi tiết đơn và phối hợp cập nhật tồn kho |
+| ReportingService | 9003 | Báo cáo doanh thu, chi phí, lợi nhuận theo đơn và sản phẩm |
 
-Mỗi service hoạt động độc lập với database riêng, giao tiếp với nhau thông qua RESTful API.
+OrderService gọi ProductService qua REST để đọc sản phẩm và điều chỉnh tồn kho. ReportingService gọi OrderService lấy đơn hàng/chi tiết đơn và gọi ProductService lấy tồn kho hiện tại khi lập báo cáo sản phẩm.
 
----
+Các dịch vụ hiện cùng kết nối SQL Server database `soa_sales`. Đây là lựa chọn triển khai của project để tiện chạy bài thực hành; các dịch vụ vẫn trao đổi nghiệp vụ qua API nhưng chưa tách database riêng như mô hình SOA độc lập hoàn toàn.
 
-## 🎯 Danh sách Bài thực hành đã hoàn thành
+## Quy trình nghiệp vụ hiện tại
 
-### ✅ Bài thực hành số 2: Router, Middleware và bảo mật với JWT
+1. **Đăng nhập:** gọi `POST http://localhost:9000/auth/login` với `username` (hoặc `userName`) và `password`; nhận JWT.
+2. **Chọn sản phẩm:** gọi `GET http://localhost:9001/products` để xem giá và tồn kho.
+3. **Tạo đơn:** gọi `POST http://localhost:9002/orders` với `customer_name` và `customer_email`. Đơn mới luôn có trạng thái `pending`.
+4. **Thêm sản phẩm:** gọi `POST http://localhost:9002/order_items` một lần cho mỗi sản phẩm, với `order_id`, `product_id` và `quantity`. OrderService lấy sản phẩm từ ProductService, kiểm tra tồn kho, cập nhật số lượng tồn, lưu giá bán/giá vốn tại thời điểm đặt hàng và tính lại tổng tiền.
+   - Client **không gọi thêm** `PUT /products/:id` để trừ kho sau thao tác này; làm vậy sẽ trừ kho hai lần.
+   - Chỉ có thể sửa hoặc xóa chi tiết khi đơn còn `pending`. Thay đổi số lượng sẽ cập nhật tồn kho và tổng tiền tương ứng.
+5. **Xử lý đơn:** sau khi giả định thanh toán và vận chuyển đã hoàn tất, gọi `PUT /orders/:id` với `{"status":"completed"}`. Có thể hủy đơn `pending` bằng `{"status":"cancelled"}`; thao tác hủy hoàn lại tồn kho. Chỉ đơn `pending` được chuyển trạng thái và đơn phải có ít nhất một sản phẩm trước khi hoàn tất.
+6. **Lập báo cáo:** chỉ lập báo cáo cho đơn `completed` có chi tiết:
+   - `POST /reports/orders` với `{"order_id": <id đơn>}`. ReportingService tính doanh thu, chi phí và lợi nhuận từ giá/số lượng đã lưu trong chi tiết đơn, rồi trả về ID báo cáo.
+   - Dùng ID đó làm `order_report_id` trong `POST /reports/products`, cùng danh sách sản phẩm đã bán. Client gửi `product_id`, `total_sold`, `revenue` và `cost`; `profit` được tính tự động, còn `current_stock` được đọc từ ProductService tại thời điểm lập báo cáo.
+7. **Tra cứu thống kê:** dùng các API `GET /reports/orders`, `GET /reports/orders/:id`, `GET /reports/products` và `GET /reports/products/:id`.
 
-**Mục tiêu:** Xây dựng dịch vụ đăng nhập và xác thực người dùng bằng JWT
+Mọi API nghiệp vụ yêu cầu header `Authorization: Bearer <JWT>`, ngoại trừ API đăng nhập. Các trạng thái đơn được hỗ trợ: `pending`, `completed`, `cancelled`; `completed` và `cancelled` là trạng thái kết thúc.
 
-**Service:** AuthService  
-**Port:** 9000  
-**Database:** soa_auth  
-**Thư mục:** `authservice/`
+## Vai trò
 
-**Chức năng:**
-- API đăng nhập: `POST /auth/login`
-- Xác thực JWT token
-- Middleware để bảo vệ các API trong các service khác
+| Vai trò | Quyền |
+|---|---|
+| `admin` | Quản lý sản phẩm, đơn hàng, chi tiết đơn và báo cáo; xóa dữ liệu; xem tài khoản và đổi vai trò. Có thể sửa `unit_price` của chi tiết đơn đang chờ. |
+| `staff` | Xem và quản lý sản phẩm; tạo đơn, cập nhật trạng thái và số lượng chi tiết; xem/lập báo cáo. Không được xóa dữ liệu, quản lý vai trò hoặc tự thay đổi giá bán đã chụp trên chi tiết đơn. |
 
-**Công nghệ:**
-- Play Framework (Java)
-- JWT (JSON Web Token) với thư viện `java-jwt`
-- SQL Server
+Đổi vai trò sẽ thu hồi token đang lưu của tài khoản đó; tài khoản cần đăng nhập lại. API kiểm tra vai trò ở phía server, không chỉ ẩn chức năng trên giao diện.
 
----
+## API chính
 
-### ✅ Bài thực hành số 3: Quản lý sản phẩm (Product Management)
+| Dịch vụ | API |
+|---|---|
+| AuthService | `POST /auth/login`, `POST /login`; `GET /auth`; admin: `GET /users`, `PUT /users/:id/role` |
+| ProductService | `GET /products`, `GET /products/:id`, `POST /products`, `PUT /products/:id`, `DELETE /products/:id` |
+| OrderService | `GET|POST /orders`, `GET|PUT|DELETE /orders/:id`; `GET|POST /order_items`, `GET|PUT|DELETE /order_items/:id` |
+| ReportingService | `GET|POST /reports/orders`, `GET|DELETE /reports/orders/:id`; `GET|POST /reports/products`, `GET|DELETE /reports/products/:id` |
 
-**Mục tiêu:** Xây dựng dịch vụ quản lý sản phẩm (CRUD operations)
+Chi tiết request, quy tắc tồn kho và cấu trúc báo cáo: [OrderService](orderservice/README.md), [ReportingService](reportingservice/README.md).
 
-**Service:** ProductService  
-**Port:** 9001  
-**Database:** soa_product  
-**Thư mục:** `productservice/`
+## Cài đặt và chạy trên Windows
 
-**API Endpoints:**
-- `GET /products` - Lấy danh sách sản phẩm
-- `GET /products/:id` - Lấy chi tiết sản phẩm
-- `POST /products` - Thêm sản phẩm mới
-- `PUT /products/:id` - Cập nhật sản phẩm
-- `DELETE /products/:id` - Xóa sản phẩm
+### Yêu cầu
 
-**Tính năng:**
-- CRUD đầy đủ cho sản phẩm
-- Xác thực JWT trên tất cả endpoints
-- Quản lý thông tin: tên, mô tả, giá, số lượng tồn kho
+- SQL Server đang chạy và cho phép kết nối TCP.
+- JDK và SBT tương thích với cấu hình Play Framework của project.
+- `sqlcmd` nếu cần tạo database bằng script.
 
----
+### 1. Tạo database
 
-### ✅ Bài thực hành số 4: Quản lý đơn hàng (Order Management)
+Từ thư mục gốc project, chạy script tạo schema/migration và dữ liệu mẫu:
 
-**Mục tiêu:** Xây dựng dịch vụ quản lý đơn hàng với kiểm tra tồn kho
-
-**Service:** OrderService  
-**Port:** 9002  
-**Database:** soa_order  
-**Thư mục:** `orderservice/`
-
-**API Endpoints:**
-
-**Orders:**
-- `GET /orders` - Lấy danh sách đơn hàng
-- `GET /orders/:id` - Lấy chi tiết đơn hàng
-- `POST /orders` - Tạo đơn hàng mới
-- `PUT /orders/:id` - Cập nhật trạng thái đơn hàng
-- `DELETE /orders/:id` - Xóa đơn hàng
-
-**Order Items:**
-- `GET /order_items` - Lấy danh sách mặt hàng
-- `GET /order_items/:id` - Lấy chi tiết mặt hàng
-- `POST /order_items` - Thêm sản phẩm vào đơn hàng (tự động kiểm tra tồn kho)
-- `PUT /order_items/:id` - Cập nhật mặt hàng
-- `DELETE /order_items/:id` - Xóa mặt hàng
-
-**Tính năng nổi bật:**
-- Tích hợp với ProductService để kiểm tra tồn kho
-- Tự động tính tổng tiền đơn hàng
-- Cập nhật tổng tiền khi thêm/xóa/sửa order_items
-- Xác thực JWT
-
----
-
-### ✅ Bài thực hành số 5: Dịch vụ báo cáo (Reporting Service)
-
-**Mục tiêu:** Xây dựng dịch vụ báo cáo với thống kê doanh thu, chi phí, lợi nhuận
-
-**Service:** ReportingService  
-**Port:** 9003  
-**Database:** soa_reporting  
-**Thư mục:** `reportingservice/`
-
-**API Endpoints:**
-
-**Order Reports:**
-- `GET /reports/orders` - Lấy danh sách báo cáo đơn hàng
-- `GET /reports/orders/:id` - Lấy chi tiết báo cáo đơn hàng
-- `POST /reports/orders` - Tạo báo cáo đơn hàng (tự động tính toán)
-- `DELETE /reports/orders/:id` - Xóa báo cáo đơn hàng
-
-**Product Reports:**
-- `GET /reports/products` - Lấy danh sách báo cáo sản phẩm
-- `GET /reports/products/:id` - Lấy chi tiết báo cáo sản phẩm
-- `POST /reports/products` - Tạo báo cáo sản phẩm
-- `DELETE /reports/products/:id` - Xóa báo cáo sản phẩm
-
-**Tính năng nổi bật:**
-- Tự động tính toán doanh thu, chi phí, lợi nhuận
-- Tích hợp với cả ProductService và OrderService
-- Sử dụng async/CompletionStage cho concurrent API calls
-- Công thức tính toán:
-  - `revenue = price × quantity`
-  - `cost = price × 0.8 × quantity`
-  - `profit = revenue - cost`
-
----
-
-## 🏗️ Kiến trúc Hệ thống
-
-```
-┌─────────────────┐
-│  AuthService    │ (Port 9000)
-│  JWT Auth       │ ← Xác thực cho tất cả services
-└─────────────────┘
-         ↓
-    ┌────┴─────────────────┐
-    ↓                      ↓
-┌──────────┐         ┌──────────┐
-│ Product  │←────────│  Order   │ (Port 9002)
-│ Service  │  Check  │ Service  │ ← Kiểm tra tồn kho
-│(Port 9001)│  Stock  └──────────┘
-└──────────┘              ↑
-    ↑                     │
-    │                     │
-    └─────────┬───────────┘
-              ↓
-       ┌─────────────┐
-       │ Reporting   │ (Port 9003)
-       │ Service     │ ← Tổng hợp báo cáo
-       └─────────────┘
+```powershell
+sqlcmd -S 127.0.0.1,1433 -U sa -P "<SQL_PASSWORD>" -i database\soa_sales.sql -b
 ```
 
-### Luồng hoạt động:
+Thay placeholder bằng mật khẩu SQL Server của môi trường local. Trước khi chạy dịch vụ, đặt `SOA_DB_USERNAME`, `SOA_DB_PASSWORD` và `SOA_JWT_SECRET` trong PowerShell; xem [QUICK_START.md](QUICK_START.md) để biết ví dụ. Cả bốn service dùng chung một khóa JWT. Không đưa giá trị thật vào Git. Nếu credential cũ đã từng được công khai, hãy đổi mật khẩu SQL Server và tạo khóa JWT mới vì commit mới không xóa lịch sử Git. Script không xóa database hiện có; dữ liệu mẫu được thêm có điều kiện.
 
-1. **User** → Đăng nhập qua AuthService → Nhận JWT token
-2. **User** → Gửi request với JWT token trong header
-3. **Service** → Xác thực token → Xử lý nghiệp vụ
-4. **OrderService** → Gọi ProductService kiểm tra tồn kho
-5. **ReportingService** → Gọi OrderService + ProductService → Tính toán báo cáo
+### 2. Khởi động dịch vụ
 
----
+Từ thư mục gốc, chạy:
 
-## 💾 Cơ sở dữ liệu
-
-Hệ thống sử dụng **SQL Server** với 4 databases độc lập:
-
-| Database | Service | Tables |
-|----------|---------|--------|
-| `soa_auth` | AuthService | users |
-| `soa_product` | ProductService | products |
-| `soa_order` | OrderService | orders, order_items |
-| `soa_reporting` | ReportingService | orders_reports, product_reports |
-
-**Nguyên tắc SOA:**
-- Mỗi service có database riêng
-- Không chia sẻ database giữa các services
-- Giao tiếp qua RESTful API
-
----
-
-## 🚀 Cài đặt và Chạy
-
-### Yêu cầu hệ thống:
-
-- **Java**: JDK 11 trở lên
-- **SBT**: 1.10.x
-- **SQL Server**: 2019 trở lên
-- **Scala**: 2.13.x (đi kèm với sbt)
-
-### Bước 1: Tạo Databases
-
-Chạy lần lượt các script SQL:
-
-```bash
-# AuthService database (nếu chưa có)
-sqlcmd -S localhost -U sa -P 123456 -i authservice\conf\sql\soa_auth.sql
-
-# ProductService database
-sqlcmd -S localhost -U sa -P 123456 -i productservice\conf\sql\soa_product.sql
-
-# OrderService database
-sqlcmd -S localhost -U sa -P 123456 -i orderservice\conf\sql\soa_order.sql
-
-# ReportingService database
-sqlcmd -S localhost -U sa -P 123456 -i reportingservice\conf\sql\soa_reporting.sql
+```powershell
+.\start-all-services.bat
 ```
 
-### Bước 2: Khởi động tất cả Services
+Hoặc mở bốn terminal riêng và chạy `sbt run` trong từng thư mục `authservice`, `productservice`, `orderservice`, `reportingservice`. Đợi các dịch vụ khởi động xong rồi mở giao diện:
 
-**Cách 1: Tự động (Khuyến nghị)**
+- http://localhost:9001 — giao diện quản lý Intertwined Fate
+- API: http://localhost:9000, http://localhost:9001, http://localhost:9002, http://localhost:9003
 
-```bash
-# Double-click file này hoặc chạy trong terminal
-start-all-services.bat
+Các cấu hình service hiện trỏ tới SQL Server local và database `soa_sales`; kiểm tra cổng, thông tin kết nối và các URL liên dịch vụ trong `application.conf` nếu môi trường của bạn khác.
+
+### Tài khoản mẫu local
+
+Script database tạo tài khoản demo nếu chưa tồn tại:
+
+- Quản trị viên: `admin` / `123456`
+- Nhân viên: `manager` / `123456`
+
+Đây là thông tin phục vụ thực hành local; hãy thay đổi trước khi dùng trong môi trường không đáng tin cậy.
+
+## Kiểm thử
+
+- Giao diện web: đăng nhập tại http://localhost:9001.
+- Postman: import [`SOA_Services.postman_collection.json`](SOA_Services.postman_collection.json), chọn environment có biến `jwt_token`, rồi chạy request theo thứ tự. Collection tạo đơn, thay đổi tồn kho và ghi báo cáo; request tạo sản phẩm là tùy chọn. Chỉ chạy trên database kiểm thử.
+- Smoke test: chạy `test-apis.bat` sau khi khởi động đủ dịch vụ. Script tạo đơn kiểm thử, thêm sản phẩm ID `1`, hoàn tất đơn và tạo báo cáo; script **không dọn dữ liệu hoặc khôi phục tồn kho**, vì vậy chỉ chạy với database thực hành.
+
+Để dừng các dịch vụ được mở bởi script, chạy `stop-all-services.bat` hoặc dừng từng tiến trình `sbt run`.
+
+## Cấu trúc liên quan
+
+```text
+database\soa_sales.sql                         Schema, migration và dữ liệu mẫu
+authservice\                                   Đăng nhập JWT và phân quyền
+productservice\                                API sản phẩm và giao diện web
+orderservice\                                  API đơn hàng/chi tiết đơn
+reportingservice\                              API báo cáo
+SOA_Services.postman_collection.json            Bộ request Postman
+start-all-services.bat / stop-all-services.bat  Script chạy/dừng dịch vụ
+test-apis.bat                                  Smoke test API
 ```
-
-Script sẽ tự động mở 4 terminal windows và khởi động tất cả services.
-
-**Cách 2: Thủ công**
-
-Mở 4 terminal/PowerShell riêng biệt:
-
-```bash
-# Terminal 1: AuthService
-cd authservice
-sbt run
-
-# Terminal 2: ProductService
-cd productservice
-sbt run
-
-# Terminal 3: OrderService
-cd orderservice
-sbt run
-
-# Terminal 4: ReportingService
-cd reportingservice
-sbt run
-```
-
-**Đợi 30-60 giây** cho các service khởi động hoàn toàn.
-
-### Bước 3: Kiểm tra Services
-
-Mở browser và truy cập:
-- http://localhost:9000 - AuthService ✓
-- http://localhost:9001 - ProductService ✓
-- http://localhost:9002 - OrderService ✓
-- http://localhost:9003 - ReportingService ✓
-
----
-
-## 🧪 Test và Sử dụng
-
-### Cách 1: Test tự động bằng Script
-
-```bash
-# Double-click file này
-test-apis.bat
-```
-
-Script sẽ tự động:
-1. Kiểm tra tất cả services đang chạy
-2. Login và lấy JWT token
-3. Test các API của ProductService
-4. Test các API của OrderService
-5. Test các API của ReportingService
-6. Hiển thị kết quả
-
-### Cách 2: Test bằng Postman
-
-1. **Import Collection:**
-   - Mở Postman
-   - Import file: `SOA_Services.postman_collection.json`
-
-2. **Tạo Environment:**
-   - Tạo environment mới tên "SOA Local"
-   - Thêm variable: `jwt_token`
-
-3. **Chạy Tests:**
-   - Folder "1. Authentication" → Login để lấy token
-   - Token tự động lưu vào environment
-   - Chạy các folder khác theo thứ tự
-
-### Cách 3: Test bằng curl
-
-```bash
-# 1. Login để lấy token
-curl -X POST http://localhost:9000/auth/login \
-  -H "Content-Type: application/json" \
-  -d "{\"username\":\"admin\",\"password\":\"admin123\"}"
-
-# Response: {"token":"eyJ..."}
-# Lưu token này!
-
-# 2. Lấy danh sách sản phẩm
-curl -X GET http://localhost:9001/products \
-  -H "Authorization: Bearer YOUR_TOKEN_HERE"
-
-# 3. Tạo đơn hàng
-curl -X POST http://localhost:9002/orders \
-  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
-  -H "Content-Type: application/json" \
-  -d "{\"customer_name\":\"John Doe\",\"customer_email\":\"john@example.com\"}"
-
-# 4. Thêm sản phẩm vào đơn (tự động check stock)
-curl -X POST http://localhost:9002/order_items \
-  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
-  -H "Content-Type: application/json" \
-  -d "{\"order_id\":1,\"product_id\":1,\"quantity\":2}"
-
-# 5. Tạo báo cáo (tự động tính toán)
-curl -X POST http://localhost:9003/reports/orders \
-  -H "Authorization: Bearer YOUR_TOKEN_HERE" \
-  -H "Content-Type: application/json" \
-  -d "{\"order_id\":1}"
-```
-
----
-
-## 📁 Cấu trúc Project
-
-```
-SOA_pratice/
-├── authservice/              # Bài 2: Xác thực JWT
-│   ├── app/
-│   │   ├── controllers/      # AuthController
-│   │   └── utils/            # JwtUtil
-│   ├── conf/
-│   │   ├── application.conf  # Port 9000
-│   │   └── routes
-│   └── build.sbt
-│
-├── productservice/           # Bài 3: Quản lý sản phẩm
-│   ├── app/
-│   │   ├── controllers/      # ProductController, JwtAction
-│   │   ├── models/           # Product
-│   │   └── utils/            # JwtUtil
-│   ├── conf/
-│   │   ├── application.conf  # Port 9001
-│   │   ├── routes
-│   │   └── sql/
-│   │       └── soa_product.sql
-│   └── build.sbt
-│
-├── orderservice/             # Bài 4: Quản lý đơn hàng
-│   ├── app/
-│   │   ├── controllers/      # OrderController, OrderItemController
-│   │   ├── models/           # Order, OrderItem
-│   │   └── utils/            # JwtUtil
-│   ├── conf/
-│   │   ├── application.conf  # Port 9002
-│   │   ├── routes
-│   │   └── sql/
-│   │       └── soa_order.sql
-│   └── build.sbt
-│
-├── reportingservice/         # Bài 5: Báo cáo
-│   ├── app/
-│   │   ├── controllers/      # OrderReportController, ProductReportController
-│   │   ├── models/           # OrderReport, ProductReport
-│   │   └── utils/            # JwtUtil
-│   ├── conf/
-│   │   ├── application.conf  # Port 9003
-│   │   ├── routes
-│   │   └── sql/
-│   │       └── soa_reporting.sql
-│   └── build.sbt
-│
-├── start-all-services.bat    # Script khởi động tất cả services
-├── stop-all-services.bat     # Script dừng tất cả services
-├── test-apis.bat             # Script test tự động
-├── SOA_Services.postman_collection.json  # Postman collection
-├── QUICK_START.md            # Hướng dẫn nhanh
-└── README.md                 # File này
-```
-
----
-
-## 🔑 Thông tin đăng nhập mặc định
-
-**Username:** `admin`  
-**Password:** `admin123`
-
-Thông tin này được cấu hình sẵn trong AuthService. Có thể thêm users khác vào database `soa_auth`.
-
----
-
-## 🎯 Các tính năng nổi bật
-
-### 1. Xác thực JWT toàn hệ thống
-- Tất cả APIs đều được bảo vệ bằng JWT
-- Token được tạo khi login
-- Mỗi request cần có header: `Authorization: Bearer <token>`
-
-### 2. Inter-Service Communication
-- OrderService gọi ProductService để kiểm tra tồn kho
-- ReportingService gọi cả OrderService và ProductService
-- Sử dụng HTTP/REST để giao tiếp
-
-### 3. Async Programming
-- Sử dụng `CompletionStage` trong Java
-- Xử lý concurrent requests hiệu quả
-- Non-blocking I/O
-
-### 4. Tính toán tự động
-- OrderService: Tự động tính `total_amount` của đơn hàng
-- ReportingService: Tự động tính `revenue`, `cost`, `profit`
-
-### 5. Database Integrity
-- Foreign key constraints
-- Cascade delete
-- Database triggers
-- Views để tổng hợp dữ liệu
-
----
-
-## 🛠️ Công nghệ sử dụng
-
-- **Framework:** Play Framework 3.0.5 (Java)
-- **Language:** Java 11+, Scala 2.13
-- **Build Tool:** SBT 1.10.1
-- **Database:** Microsoft SQL Server 2019+
-- **Authentication:** JWT (java-jwt 4.4.0)
-- **HTTP Client:** Play WS (để gọi APIs giữa các services)
-
----
-
-## 📖 Tài liệu chi tiết
-
-Mỗi service có file README.md riêng với hướng dẫn chi tiết:
-
-- `authservice/README.md` - Chi tiết về AuthService
-- `productservice/README.md` - Chi tiết về ProductService
-- `orderservice/README.md` - Chi tiết về OrderService
-- `orderservice/TESTING.md` - Hướng dẫn test OrderService
-- `reportingservice/README.md` - Chi tiết về ReportingService
-- `QUICK_START.md` - Hướng dẫn nhanh cho toàn bộ hệ thống
-
----
-
-## 🐛 Troubleshooting
-
-### Lỗi: "Cannot connect to database"
-
-**Nguyên nhân:** SQL Server không chạy hoặc thông tin kết nối sai
-
-**Giải pháp:**
-```bash
-# Kiểm tra SQL Server
-sqlcmd -S localhost -U sa -P 123456 -Q "SELECT @@VERSION"
-
-# Kiểm tra databases đã tạo
-sqlcmd -S localhost -U sa -P 123456 -Q "SELECT name FROM sys.databases WHERE name LIKE 'soa_%'"
-```
-
-### Lỗi: "Port already in use"
-
-**Nguyên nhân:** Port đang bị service khác sử dụng
-
-**Giải pháp:**
-```bash
-# Tìm process đang dùng port
-netstat -ano | findstr :9001
-
-# Kill process
-taskkill /PID <PID_NUMBER> /F
-```
-
-### Lỗi: "Token không hợp lệ"
-
-**Nguyên nhân:** Token hết hạn hoặc secret key không đồng bộ
-
-**Giải pháp:**
-- Lấy token mới từ AuthService
-- Đảm bảo `play.http.secret.key` giống nhau trong tất cả `application.conf`
-
-### Lỗi: "SBT not found"
-
-**Giải pháp:**
-- Download SBT từ: https://www.scala-sbt.org/download.html
-- Install và thêm vào PATH
-
----
-
-## 📊 Kết quả Demo
-
-### 1. Login thành công
-```json
-{
-  "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-}
-```
-
-### 2. Lấy danh sách sản phẩm
-```json
-[
-  {
-    "id": 1,
-    "name": "iPhone 15 Pro",
-    "price": 1500000.00,
-    "stock": 10
-  }
-]
-```
-
-### 3. Tạo đơn hàng
-```json
-{
-  "message": "Tạo đơn hàng thành công",
-  "id": 4
-}
-```
-
-### 4. Thêm sản phẩm (với kiểm tra tồn kho)
-```json
-{
-  "message": "Tạo mặt hàng thành công",
-  "id": 5
-}
-```
-
-### 5. Báo cáo tự động
-```json
-{
-  "message": "Tạo báo cáo đơn hàng thành công",
-  "id": 1,
-  "total_revenue": 3000000.00,
-  "total_cost": 2400000.00,
-  "total_profit": 600000.00
-}
-```
-
----
-
-## 👨‍🏫 Kết luận
-
-Hệ thống đã được xây dựng hoàn chỉnh với 4 bài thực hành:
-
-✅ **Bài 2:** AuthService với JWT Authentication  
-✅ **Bài 3:** ProductService với CRUD operations  
-✅ **Bài 4:** OrderService với stock checking  
-✅ **Bài 5:** ReportingService với auto-calculation  
-
-Tất cả services:
-- Hoạt động độc lập với database riêng
-- Giao tiếp qua RESTful API
-- Được bảo vệ bằng JWT
-- Tuân thủ nguyên tắc SOA
-
----
-
-## 📞 Liên hệ và Hỗ trợ
-
-Nếu có vấn đề khi chạy hệ thống, vui lòng:
-1. Kiểm tra lại các bước cài đặt
-2. Xem file `QUICK_START.md`
-3. Kiểm tra logs trong thư mục `logs/` của mỗi service
-4. Đảm bảo tất cả databases đã được tạo
-
----
-
-**Ngày hoàn thành:** November 2024  
-**Framework:** Play Framework 3.0.5  
-**Kiến trúc:** SOA (Service-Oriented Architecture)

@@ -13,11 +13,24 @@ if %ERRORLEVEL% NEQ 0 (
     exit /b 1
 )
 
-echo [1/3] Starting AuthService on port 9000...
+if not defined SOA_DB_USERNAME (
+    echo ERROR: Please set SOA_DB_USERNAME before starting the services.
+    exit /b 1
+)
+if not defined SOA_DB_PASSWORD (
+    echo ERROR: Please set SOA_DB_PASSWORD before starting the services.
+    exit /b 1
+)
+if not defined SOA_JWT_SECRET (
+    echo ERROR: Please set SOA_JWT_SECRET before starting the services.
+    exit /b 1
+)
+
+echo [1/4] Starting AuthService on port 9000...
 start "AuthService (Port 9000)" cmd /k "cd /d %~dp0authservice && echo Starting AuthService... && sbt run"
 timeout /t 5 /nobreak >nul
 
-echo [2/3] Starting ProductService on port 9001...
+echo [2/4] Starting ProductService on port 9001...
 start "ProductService (Port 9001)" cmd /k "cd /d %~dp0productservice && echo Starting ProductService... && sbt run"
 timeout /t 5 /nobreak >nul
 

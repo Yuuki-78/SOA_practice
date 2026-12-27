@@ -17,7 +17,7 @@ POST    /$model;format="camel"$        controllers.$model;format="Camel"$Control
 */
 
 /**
- * $model;format="Camel"$ form controller for Play Java
+ * Controller biểu mẫu cho mô hình $model;format="Camel"$ trong ứng dụng Play Java.
  */
 public class $model;format="Camel"$Controller extends Controller {
 

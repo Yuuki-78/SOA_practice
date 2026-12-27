@@ -1,12 +1,15 @@
 package controllers;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.typesafe.config.Config;
 import models.OrderReport;
-import models.ProductReport;
 import play.db.Database;
 import play.libs.Json;
 import play.libs.ws.WSClient;
-import play.mvc.*;
+import play.mvc.Controller;
+import play.mvc.Http;
+import play.mvc.Result;
+import play.mvc.With;
 
 import javax.inject.Inject;
 import java.math.BigDecimal;
@@ -15,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletionStage;
 
+/** Tạo và truy vấn báo cáo tài chính được tính từ các đơn đã hoàn thành. */
 @With(JwtAction.class)
 public class OrderReportController extends Controller {
 
@@ -25,9 +29,14 @@ public class OrderReportController extends Controller {
     WSClient ws;
 
     @Inject
-    play.Configuration config;
+    Config config;
 
-    // GET /reports/orders - Lấy danh sách tất cả báo cáo đơn hàng
+    /**
+     * Liệt kê báo cáo đơn hàng, bản ghi mới nhất trước.
+     *
+     * @param request yêu cầu HTTP đã được xác thực
+     * @return mảng JSON chứa các báo cáo đơn hàng
+     */
     public Result getAllOrderReports(Http.Request request) {
         List<OrderReport> reports = new ArrayList<>();
         
@@ -55,7 +64,13 @@ public class OrderReportController extends Controller {
         }
     }
 
-    // GET /reports/orders/:id - Lấy chi tiết báo cáo đơn hàng
+    /**
+     * Lấy báo cáo đơn hàng theo ID báo cáo.
+     *
+     * @param request yêu cầu HTTP đã được xác thực
+     * @param id ID báo cáo
+     * @return dữ liệu báo cáo dạng JSON hoặc HTTP 404 nếu không tìm thấy
+     */
     public Result getOrderReportById(Http.Request request, Integer id) {
         try (Connection conn = db.getConnection();
              PreparedStatement stmt = conn.prepareStatement("SELECT * FROM orders_reports WHERE id = ?")) {
@@ -83,7 +98,12 @@ public class OrderReportController extends Controller {
         }
     }
 
-    // POST /reports/orders - Tạo báo cáo đơn hàng mới từ OrderService
+    /**
+     * Lấy đơn đã hoàn thành và tính doanh thu, chi phí, lợi nhuận từ các chi tiết đã lưu.
+     *
+     * @param request yêu cầu JSON chứa ID đơn hàng
+     * @return kết quả tạo báo cáo dưới dạng bất đồng bộ
+     */
     public CompletionStage<Result> createOrderReport(Http.Request request) {
         JsonNode json = request.body().asJson();
         
@@ -96,7 +116,6 @@ public class OrderReportController extends Controller {
         Integer orderId = json.get("order_id").asInt();
         String authHeader = request.header("Authorization").orElse("");
         String orderServiceUrl = config.getString("orderservice.url");
-        String productServiceUrl = config.getString("productservice.url");
         
         // Gọi OrderService để lấy thông tin đơn hàng và order_items
         return ws.url(orderServiceUrl + "/orders/" + orderId)
@@ -106,6 +125,11 @@ public class OrderReportController extends Controller {
                 if (orderResponse.getStatus() != 200) {
                     return java.util.concurrent.CompletableFuture.completedFuture(
                         badRequest(Json.newObject().put("error", "Không tìm thấy đơn hàng"))
+                    );
+                }
+                if (!"completed".equalsIgnoreCase(orderResponse.asJson().path("status").asText())) {
+                    return java.util.concurrent.CompletableFuture.completedFuture(
+                        conflict(Json.newObject().put("error", "Chỉ lập báo cáo cho đơn hàng đã hoàn thành"))
                     );
                 }
                 
@@ -121,132 +145,82 @@ public class OrderReportController extends Controller {
                         }
                         
                         JsonNode orderItemsArray = itemsResponse.asJson();
-                        
-                        // Tính toán tổng revenue, cost, profit
-                        return calculateOrderReport(orderId, orderItemsArray, authHeader, productServiceUrl);
+                        return calculateOrderReport(orderId, orderItemsArray);
                     });
-            });
+            })
+            .exceptionally(failure -> badGateway(Json.newObject()
+                .put("error", "Không thể giao tiếp với OrderService: " + failure.getMessage())));
     }
 
-    // Helper method: Tính toán báo cáo từ order_items
-    private CompletionStage<Result> calculateOrderReport(Integer orderId, JsonNode orderItems, 
-                                                         String authHeader, String productServiceUrl) {
+    private CompletionStage<Result> calculateOrderReport(Integer orderId, JsonNode orderItems) {
         BigDecimal totalRevenue = BigDecimal.ZERO;
         BigDecimal totalCost = BigDecimal.ZERO;
-        
-        List<CompletionStage<JsonNode>> productFutures = new ArrayList<>();
-        
-        // Lọc các items thuộc đơn hàng này
+        int matchingItems = 0;
         for (JsonNode item : orderItems) {
-            if (item.get("order_id").asInt() == orderId) {
-                Integer productId = item.get("product_id").asInt();
-                Integer quantity = item.get("quantity").asInt();
-                BigDecimal unitPrice = new BigDecimal(item.get("unit_price").asText());
-                
-                // Tính revenue từ order_items
-                BigDecimal itemRevenue = unitPrice.multiply(new BigDecimal(quantity));
-                totalRevenue = totalRevenue.add(itemRevenue);
-                
-                // Gọi ProductService để lấy cost (giả sử cost = 80% của price)
-                CompletionStage<JsonNode> productFuture = ws.url(productServiceUrl + "/products/" + productId)
-                    .addHeader("Authorization", authHeader)
-                    .get()
-                    .thenApply(response -> {
-                        if (response.getStatus() == 200) {
-                            JsonNode product = response.asJson();
-                            BigDecimal price = new BigDecimal(product.get("price").asText());
-                            // Cost giả định = 80% giá bán
-                            BigDecimal cost = price.multiply(new BigDecimal("0.8")).multiply(new BigDecimal(quantity));
-                            return Json.newObject()
-                                .put("product_id", productId)
-                                .put("quantity", quantity)
-                                .put("revenue", itemRevenue)
-                                .put("cost", cost)
-                                .put("profit", itemRevenue.subtract(cost));
-                        }
-                        return Json.newObject();
-                    });
-                
-                productFutures.add(productFuture);
+            if (item.path("order_id").asInt() == orderId) {
+                int quantity = item.path("quantity").asInt();
+                if (quantity <= 0 || !item.hasNonNull("unit_price") || !item.hasNonNull("unit_cost")) {
+                    return java.util.concurrent.CompletableFuture.completedFuture(
+                        badRequest(Json.newObject().put("error", "Chi tiết đơn hàng thiếu dữ liệu giá hoặc số lượng"))
+                    );
+                }
+                BigDecimal count = BigDecimal.valueOf(quantity);
+                BigDecimal revenue = new BigDecimal(item.get("unit_price").asText()).multiply(count);
+                BigDecimal cost = new BigDecimal(item.get("unit_cost").asText()).multiply(count);
+                totalRevenue = totalRevenue.add(revenue);
+                totalCost = totalCost.add(cost);
+                matchingItems++;
             }
         }
-        
-        // Đợi tất cả product lookups hoàn thành
-        BigDecimal finalTotalRevenue = totalRevenue;
-        return java.util.concurrent.CompletableFuture.allOf(
-            productFutures.toArray(new java.util.concurrent.CompletableFuture[0])
-        ).thenApply(v -> {
-            BigDecimal calculatedTotalCost = BigDecimal.ZERO;
-            BigDecimal calculatedTotalProfit = BigDecimal.ZERO;
-            List<JsonNode> productReportData = new ArrayList<>();
-            
-            for (CompletionStage<JsonNode> future : productFutures) {
-                try {
-                    JsonNode data = future.toCompletableFuture().get();
-                    if (data.has("cost")) {
-                        calculatedTotalCost = calculatedTotalCost.add(new BigDecimal(data.get("cost").asText()));
-                        calculatedTotalProfit = calculatedTotalProfit.add(new BigDecimal(data.get("profit").asText()));
-                        productReportData.add(data);
-                    }
-                } catch (Exception e) {
-                    // Skip failed product lookups
-                }
-            }
-            
-            BigDecimal totalProfit = finalTotalRevenue.subtract(calculatedTotalCost);
-            
-            // Lưu vào database
-            try (Connection conn = db.getConnection()) {
-                // Insert order report
-                PreparedStatement stmt = conn.prepareStatement(
-                    "INSERT INTO orders_reports (order_id, total_revenue, total_cost, total_profit) VALUES (?, ?, ?, ?)",
-                    Statement.RETURN_GENERATED_KEYS
-                );
-                stmt.setInt(1, orderId);
-                stmt.setBigDecimal(2, finalTotalRevenue);
-                stmt.setBigDecimal(3, calculatedTotalCost);
-                stmt.setBigDecimal(4, totalProfit);
-                stmt.executeUpdate();
-                
-                ResultSet generatedKeys = stmt.getGeneratedKeys();
-                if (generatedKeys.next()) {
-                    int orderReportId = generatedKeys.getInt(1);
-                    
-                    // Insert product reports
-                    PreparedStatement productStmt = conn.prepareStatement(
-                        "INSERT INTO product_reports (order_report_id, product_id, total_sold, revenue, cost, profit) " +
-                        "VALUES (?, ?, ?, ?, ?, ?)"
+        if (matchingItems == 0) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                badRequest(Json.newObject().put("error", "Đơn hàng chưa có mặt hàng"))
+            );
+        }
+
+        BigDecimal totalProfit = totalRevenue.subtract(totalCost);
+        try (Connection conn = db.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(
+                 "INSERT INTO orders_reports (order_id, total_revenue, total_cost, total_profit) " +
+                 "VALUES (?, ?, ?, ?)",
+                 Statement.RETURN_GENERATED_KEYS)) {
+            stmt.setInt(1, orderId);
+            stmt.setBigDecimal(2, totalRevenue);
+            stmt.setBigDecimal(3, totalCost);
+            stmt.setBigDecimal(4, totalProfit);
+            stmt.executeUpdate();
+
+            try (ResultSet keys = stmt.getGeneratedKeys()) {
+                if (!keys.next()) {
+                    return java.util.concurrent.CompletableFuture.completedFuture(
+                        internalServerError(Json.newObject().put("error", "Không thể tạo báo cáo đơn hàng"))
                     );
-                    
-                    for (JsonNode productData : productReportData) {
-                        productStmt.setInt(1, orderReportId);
-                        productStmt.setInt(2, productData.get("product_id").asInt());
-                        productStmt.setInt(3, productData.get("quantity").asInt());
-                        productStmt.setBigDecimal(4, new BigDecimal(productData.get("revenue").asText()));
-                        productStmt.setBigDecimal(5, new BigDecimal(productData.get("cost").asText()));
-                        productStmt.setBigDecimal(6, new BigDecimal(productData.get("profit").asText()));
-                        productStmt.addBatch();
-                    }
-                    productStmt.executeBatch();
-                    
-                    return created(Json.newObject()
-                        .put("message", "Tạo báo cáo đơn hàng thành công")
-                        .put("id", orderReportId)
-                        .put("total_revenue", finalTotalRevenue)
-                        .put("total_cost", calculatedTotalCost)
-                        .put("total_profit", totalProfit));
                 }
-                
-                return internalServerError(Json.newObject().put("error", "Không thể tạo báo cáo"));
-                
-            } catch (SQLException e) {
-                return internalServerError(Json.newObject()
-                    .put("error", "Lỗi khi lưu báo cáo: " + e.getMessage()));
+                int reportId = keys.getInt(1);
+                return java.util.concurrent.CompletableFuture.completedFuture(
+                    created(Json.newObject()
+                        .put("message", "Tạo báo cáo đơn hàng thành công")
+                        .put("id", reportId)
+                        .put("order_id", orderId)
+                        .put("total_revenue", totalRevenue)
+                        .put("total_cost", totalCost)
+                        .put("total_profit", totalProfit))
+                );
             }
-        });
+        } catch (SQLException e) {
+            return java.util.concurrent.CompletableFuture.completedFuture(
+                internalServerError(Json.newObject().put("error", "Lỗi khi lưu báo cáo: " + e.getMessage()))
+            );
+        }
     }
 
-    // DELETE /reports/orders/:id - Xóa báo cáo đơn hàng
+    /**
+     * Xóa báo cáo đơn hàng; các dòng báo cáo sản phẩm liên quan được xóa dây chuyền (cascade).
+     *
+     * @param request yêu cầu HTTP đã được xác thực
+     * @param id ID báo cáo
+     * @return kết quả xóa hoặc HTTP 404 nếu không tìm thấy báo cáo
+     */
     public Result deleteOrderReport(Http.Request request, Integer id) {
         try (Connection conn = db.getConnection();
              PreparedStatement stmt = conn.prepareStatement("DELETE FROM orders_reports WHERE id = ?")) {
@@ -264,5 +238,13 @@ public class OrderReportController extends Controller {
             return internalServerError(Json.newObject()
                 .put("error", "Lỗi khi xóa báo cáo: " + e.getMessage()));
         }
+    }
+
+    private Result badGateway(JsonNode body) {
+        return status(502, body);
+    }
+
+    private Result conflict(JsonNode body) {
+        return status(409, body);
     }
 }

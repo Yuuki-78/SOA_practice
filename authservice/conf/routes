@@ -1,0 +1,20 @@
+# Routes
+# This file defines all application routes (Higher priority routes first)
+# ~~~~
+
+# An example controller showing a sample home page
+GET     /                           controllers.HomeController.index()
+
+# API đăng nhập thu nhận userName/password và sinh JWT
+POST    /login                      controllers.AuthController.login(request: Request)
+POST    /auth/login                 controllers.AuthController.login(request: Request)
+
+# API Hello World có bảo mật bằng Middleware JWT
+GET     /auth                       controllers.AuthValidationController.validate(request: Request)
+GET     /users                      controllers.UserController.getAll()
+PUT     /users/:id/role             controllers.UserController.updateRole(request: Request, id: Integer)
+
+
+
+# Map static resources from the /public folder to the /assets URL path
+GET     /assets/*file               controllers.Assets.versioned(path="/public", file: Asset)

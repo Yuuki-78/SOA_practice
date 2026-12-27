@@ -1,8 +1,11 @@
 package models;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.math.BigDecimal;
 import java.sql.Timestamp;
 
+/** Mô hình dữ liệu truyền tải thông tin đơn hàng và trạng thái xử lý. */
 public class Order {
     private Integer id;
     private String customerName;
@@ -35,6 +38,7 @@ public class Order {
         this.id = id;
     }
 
+    @JsonProperty("customer_name")
     public String getCustomerName() {
         return customerName;
     }
@@ -43,6 +47,7 @@ public class Order {
         this.customerName = customerName;
     }
 
+    @JsonProperty("customer_email")
     public String getCustomerEmail() {
         return customerEmail;
     }
@@ -51,6 +56,7 @@ public class Order {
         this.customerEmail = customerEmail;
     }
 
+    @JsonProperty("total_amount")
     public BigDecimal getTotalAmount() {
         return totalAmount;
     }
@@ -67,6 +73,7 @@ public class Order {
         this.status = status;
     }
 
+    @JsonProperty("created_at")
     public Timestamp getCreatedAt() {
         return createdAt;
     }
@@ -75,6 +82,7 @@ public class Order {
         this.createdAt = createdAt;
     }
 
+    @JsonProperty("updated_at")
     public Timestamp getUpdatedAt() {
         return updatedAt;
     }

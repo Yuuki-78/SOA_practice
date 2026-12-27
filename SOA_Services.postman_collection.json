@@ -2,9 +2,17 @@
   "info": {
     "name": "SOA Services - Complete Test Suite",
     "_postman_id": "soa-test-collection",
-    "description": "Collection để test AuthService, ProductService và OrderService",
+    "description": "Kiểm thử quy trình bán hàng qua AuthService, ProductService, OrderService và ReportingService.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
+  "variable": [
+    {
+      "key": "product_id",
+      "value": "1",
+      "type": "string",
+      "description": "ID sản phẩm đang tồn tại và có ít nhất 2 sản phẩm trong kho."
+    }
+  ],
   "item": [
     {
       "name": "1. Authentication",
@@ -39,7 +47,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"admin123\"\n}"
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"123456\"\n}"
             },
             "url": {
               "raw": "http://localhost:9000/auth/login",
@@ -78,6 +86,23 @@
         },
         {
           "name": "Get Product by ID",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Product can be retrieved\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "if (pm.response.code === 200) {",
+                  "    var product = pm.response.json();",
+                  "    pm.environment.set(\"out_of_stock_quantity\", Number(product.quantity) + 1);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [
@@ -87,17 +112,17 @@
               }
             ],
             "url": {
-              "raw": "http://localhost:9001/products/1",
+              "raw": "http://localhost:9001/products/{{product_id}}",
               "protocol": "http",
               "host": ["localhost"],
               "port": "9001",
-              "path": ["products", "1"]
+              "path": ["products", "{{product_id}}"]
             }
           },
           "response": []
         },
         {
-          "name": "Create Product",
+          "name": "Create Product (optional; creates a catalog record)",
           "request": {
             "method": "POST",
             "header": [
@@ -112,7 +137,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Test Product\",\n  \"description\": \"This is a test product\",\n  \"price\": 99.99,\n  \"stock\": 100\n}"
+              "raw": "{\n  \"name\": \"Test Product {{$guid}}\",\n  \"description\": \"Created by the optional Postman request\",\n  \"price\": 99.99,\n  \"cost\": 70.00,\n  \"quantity\": 100\n}"
             },
             "url": {
               "raw": "http://localhost:9001/products",
@@ -150,36 +175,17 @@
           "response": []
         },
         {
-          "name": "Get Order by ID",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{jwt_token}}"
-              }
-            ],
-            "url": {
-              "raw": "http://localhost:9002/orders/1",
-              "protocol": "http",
-              "host": ["localhost"],
-              "port": "9002",
-              "path": ["orders", "1"]
-            }
-          },
-          "response": []
-        },
-        {
           "name": "Create Order",
           "event": [
             {
               "listen": "test",
               "script": {
                 "exec": [
+                  "pm.test(\"Order was created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
                   "var jsonData = pm.response.json();",
-                  "if (jsonData.id) {",
-                  "    pm.environment.set(\"order_id\", jsonData.id);",
-                  "}"
+                  "if (jsonData.id) pm.environment.set(\"order_id\", jsonData.id);"
                 ],
                 "type": "text/javascript"
               }
@@ -199,7 +205,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"customer_name\": \"Nguyen Van A\",\n  \"customer_email\": \"nguyenvana@example.com\",\n  \"status\": \"pending\"\n}"
+              "raw": "{\n  \"customer_name\": \"Nguyen Van A\",\n  \"customer_email\": \"nguyenvana@example.com\"\n}"
             },
             "url": {
               "raw": "http://localhost:9002/orders",
@@ -212,37 +218,22 @@
           "response": []
         },
         {
-          "name": "Update Order Status",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{jwt_token}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
+          "name": "Get Created Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Created order can be retrieved\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
               }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"completed\"\n}"
-            },
-            "url": {
-              "raw": "http://localhost:9002/orders/1",
-              "protocol": "http",
-              "host": ["localhost"],
-              "port": "9002",
-              "path": ["orders", "1"]
             }
-          },
-          "response": []
-        },
-        {
-          "name": "Delete Order",
+          ],
           "request": {
-            "method": "DELETE",
+            "method": "GET",
             "header": [
               {
                 "key": "Authorization",
@@ -250,11 +241,11 @@
               }
             ],
             "url": {
-              "raw": "http://localhost:9002/orders/3",
+              "raw": "http://localhost:9002/orders/{{order_id}}",
               "protocol": "http",
               "host": ["localhost"],
               "port": "9002",
-              "path": ["orders", "3"]
+              "path": ["orders", "{{order_id}}"]
             }
           },
           "response": []
@@ -285,27 +276,22 @@
           "response": []
         },
         {
-          "name": "Get Order Item by ID",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{jwt_token}}"
-              }
-            ],
-            "url": {
-              "raw": "http://localhost:9002/order_items/1",
-              "protocol": "http",
-              "host": ["localhost"],
-              "port": "9002",
-              "path": ["order_items", "1"]
-            }
-          },
-          "response": []
-        },
-        {
           "name": "Add Product to Order (Auto Stock Check)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Order line was created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.id) pm.environment.set(\"order_item_id\", jsonData.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -320,7 +306,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"order_id\": 1,\n  \"product_id\": 1,\n  \"quantity\": 2\n}"
+              "raw": "{\n  \"order_id\": {{order_id}},\n  \"product_id\": {{product_id}},\n  \"quantity\": 2\n}"
             },
             "url": {
               "raw": "http://localhost:9002/order_items",
@@ -329,12 +315,26 @@
               "port": "9002",
               "path": ["order_items"]
             },
-            "description": "Tự động kiểm tra tồn kho từ ProductService"
+            "description": "Tự động kiểm tra và cập nhật tồn kho từ ProductService. Không gọi PUT /products để trừ kho lần nữa."
           },
           "response": []
         },
         {
           "name": "Test Out of Stock (Should Fail)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Insufficient stock is rejected\", function () {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().error).to.include(\"không đủ tồn kho\");",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -349,7 +349,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"order_id\": 1,\n  \"product_id\": 1,\n  \"quantity\": 9999\n}"
+              "raw": "{\n  \"order_id\": {{order_id}},\n  \"product_id\": {{product_id}},\n  \"quantity\": {{out_of_stock_quantity}}\n}"
             },
             "url": {
               "raw": "http://localhost:9002/order_items",
@@ -364,6 +364,19 @@
         },
         {
           "name": "Update Order Item Quantity",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Order line quantity was updated\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "PUT",
             "header": [
@@ -378,22 +391,41 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"quantity\": 5\n}"
+              "raw": "{\n  \"quantity\": 1\n}"
             },
             "url": {
-              "raw": "http://localhost:9002/order_items/1",
+              "raw": "http://localhost:9002/order_items/{{order_item_id}}",
               "protocol": "http",
               "host": ["localhost"],
               "port": "9002",
-              "path": ["order_items", "1"]
+              "path": ["order_items", "{{order_item_id}}"]
             }
           },
           "response": []
         },
         {
-          "name": "Delete Order Item",
+          "name": "Get Created Order Item and Prepare Report Values",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var item = pm.response.json();",
+                  "pm.test(\"Created order line can be retrieved\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "var quantity = Number(item.quantity);",
+                  "pm.environment.set(\"product_id\", item.product_id);",
+                  "pm.environment.set(\"total_sold\", quantity);",
+                  "pm.environment.set(\"revenue\", (Number(item.unit_price) * quantity).toFixed(2));",
+                  "pm.environment.set(\"cost\", (Number(item.unit_cost) * quantity).toFixed(2));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
-            "method": "DELETE",
+            "method": "GET",
             "header": [
               {
                 "key": "Authorization",
@@ -401,12 +433,54 @@
               }
             ],
             "url": {
-              "raw": "http://localhost:9002/order_items/1",
+              "raw": "http://localhost:9002/order_items/{{order_item_id}}",
               "protocol": "http",
               "host": ["localhost"],
               "port": "9002",
-              "path": ["order_items", "1"]
+              "path": ["order_items", "{{order_item_id}}"]
             }
+          },
+          "response": []
+        },
+        {
+          "name": "Complete Created Order",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Order was completed\", function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"completed\"\n}"
+            },
+            "url": {
+              "raw": "http://localhost:9002/orders/{{order_id}}",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "9002",
+              "path": ["orders", "{{order_id}}"]
+            },
+            "description": "Chỉ chạy sau khi đã thêm ít nhất một sản phẩm vào đơn."
           },
           "response": []
         }
@@ -416,7 +490,23 @@
       "name": "5. Reporting Service",
       "item": [
         {
-          "name": "Create Order Report (Auto Calculate)",
+          "name": "Create Order Report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test(\"Order report was created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "    pm.expect(jsonData.id).to.exist;",
+                  "});",
+                  "pm.environment.set(\"order_report_id\", jsonData.id);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
@@ -431,7 +521,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"order_id\": 1\n}"
+              "raw": "{\n  \"order_id\": {{order_id}}\n}"
             },
             "url": {
               "raw": "http://localhost:9003/reports/orders",
@@ -440,7 +530,50 @@
               "port": "9003",
               "path": ["reports", "orders"]
             },
-            "description": "Tự động tính toán doanh thu, chi phí, lợi nhuận từ OrderService và ProductService"
+            "description": "Tính doanh thu, chi phí và lợi nhuận từ giá đã lưu trên các order_items"
+          },
+          "response": []
+        },
+        {
+          "name": "Create Product Report",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "pm.test(\"Product report was created\", function () {",
+                  "    pm.response.to.have.status(201);",
+                  "});",
+                  "pm.environment.set(\"product_report_id\", jsonData.id || jsonData.ids[0]);"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{jwt_token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_report_id\": {{order_report_id}},\n  \"products\": [\n    {\n      \"product_id\": {{product_id}},\n      \"total_sold\": {{total_sold}},\n      \"revenue\": {{revenue}},\n      \"cost\": {{cost}}\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "http://localhost:9003/reports/products",
+              "protocol": "http",
+              "host": ["localhost"],
+              "port": "9003",
+              "path": ["reports", "products"]
+            }
           },
           "response": []
         },
@@ -475,11 +608,11 @@
               }
             ],
             "url": {
-              "raw": "http://localhost:9003/reports/orders/1",
+              "raw": "http://localhost:9003/reports/orders/{{order_report_id}}",
               "protocol": "http",
               "host": ["localhost"],
               "port": "9003",
-              "path": ["reports", "orders", "1"]
+              "path": ["reports", "orders", "{{order_report_id}}"]
             }
           },
           "response": []
@@ -515,31 +648,11 @@
               }
             ],
             "url": {
-              "raw": "http://localhost:9003/reports/products/1",
+              "raw": "http://localhost:9003/reports/products/{{product_report_id}}",
               "protocol": "http",
               "host": ["localhost"],
               "port": "9003",
-              "path": ["reports", "products", "1"]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Delete Order Report",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{jwt_token}}"
-              }
-            ],
-            "url": {
-              "raw": "http://localhost:9003/reports/orders/1",
-              "protocol": "http",
-              "host": ["localhost"],
-              "port": "9003",
-              "path": ["reports", "orders", "1"]
+              "path": ["reports", "products", "{{product_report_id}}"]
             }
           },
           "response": []
@@ -551,6 +664,19 @@
       "item": [
         {
           "name": "Test Without Token (Should Fail)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Missing token is rejected\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [],
@@ -567,6 +693,19 @@
         },
         {
           "name": "Test Invalid Token (Should Fail)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test(\"Invalid token is rejected\", function () {",
+                  "    pm.response.to.have.status(401);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "header": [

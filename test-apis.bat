@@ -62,10 +62,10 @@ echo ========================================
 echo.
 
 echo Request: POST http://localhost:9000/auth/login
-echo Body: {"username":"admin","password":"admin123"}
+echo Body: {"username":"admin","password":"123456"}
 echo.
 
-for /f "delims=" %%i in ('curl -s -X POST http://localhost:9000/auth/login -H "Content-Type: application/json" -d "{\"username\":\"admin\",\"password\":\"admin123\"}"') do set RESPONSE=%%i
+for /f "delims=" %%i in ('curl -s -X POST http://localhost:9000/auth/login -H "Content-Type: application/json" -d "{\"username\":\"admin\",\"password\":\"123456\"}"') do set RESPONSE=%%i
 
 echo Response: !RESPONSE!
 echo.
@@ -116,6 +116,11 @@ echo POST http://localhost:9002/orders
 echo Body: {"customer_name":"Test Customer","customer_email":"test@example.com","status":"pending"}
 for /f "delims=" %%i in ('curl -s -X POST http://localhost:9002/orders -H "Authorization: Bearer !TOKEN!" -H "Content-Type: application/json" -d "{\"customer_name\":\"Test Customer\",\"customer_email\":\"test@example.com\",\"status\":\"pending\"}"') do set CREATE_RESPONSE=%%i
 echo Response: !CREATE_RESPONSE!
+for /f %%i in ('powershell -NoProfile -Command "$json = ConvertFrom-Json -InputObject $env:CREATE_RESPONSE; $json.id"') do set ORDER_ID=%%i
+if "!ORDER_ID!"=="" (
+    echo ERROR: Could not read the new order ID.
+    exit /b 1
+)
 echo.
 timeout /t 2 /nobreak >nul
 
@@ -125,9 +130,9 @@ echo ========================================
 echo.
 
 echo POST http://localhost:9002/order_items
-echo Body: {"order_id":1,"product_id":1,"quantity":2}
-echo Note: This will check stock from ProductService automatically
-curl -s -X POST http://localhost:9002/order_items -H "Authorization: Bearer !TOKEN!" -H "Content-Type: application/json" -d "{\"order_id\":1,\"product_id\":1,\"quantity\":2}"
+echo Body: {"order_id":!ORDER_ID!,"product_id":1,"quantity":2}
+echo Note: This will check and update stock from ProductService automatically
+curl -s -X POST http://localhost:9002/order_items -H "Authorization: Bearer !TOKEN!" -H "Content-Type: application/json" -d "{\"order_id\":!ORDER_ID!,\"product_id\":1,\"quantity\":2}"
 echo.
 echo.
 timeout /t 2 /nobreak >nul
@@ -143,6 +148,13 @@ echo.
 echo.
 
 echo ========================================
+echo [Step 8] Mark the test order as completed
+echo ========================================
+curl -s -X PUT http://localhost:9002/orders/!ORDER_ID! -H "Authorization: Bearer !TOKEN!" -H "Content-Type: application/json" -d "{\"status\":\"completed\"}"
+echo.
+echo.
+
+echo ========================================
 echo ✓ All tests completed!
 echo ========================================
 echo.
@@ -152,20 +164,20 @@ echo.
 pause
 
 echo ========================================
-echo [Step 7] Test ReportingService - Create Order Report
+echo [Step 9] Test ReportingService - Create Order Report
 echo ========================================
 echo.
 
 echo POST http://localhost:9003/reports/orders
-echo Body: {"order_id":1}
-echo Note: This will automatically calculate revenue, cost, profit
-curl -s -X POST http://localhost:9003/reports/orders -H "Authorization: Bearer !TOKEN!" -H "Content-Type: application/json" -d "{\"order_id\":1}"
+echo Body: {"order_id":!ORDER_ID!}
+echo Note: This calculates totals from the saved order item prices
+curl -s -X POST http://localhost:9003/reports/orders -H "Authorization: Bearer !TOKEN!" -H "Content-Type: application/json" -d "{\"order_id\":!ORDER_ID!}"
 echo.
 echo.
 timeout /t 2 /nobreak >nul
 
 echo ========================================
-echo [Step 8] Test Get Order Reports
+echo [Step 10] Test Get Order Reports
 echo ========================================
 echo.
 
