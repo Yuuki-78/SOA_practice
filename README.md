@@ -77,7 +77,7 @@ Từ thư mục gốc, chạy:
 .\start-all-services.bat
 ```
 
-Script sẽ hỏi tên đăng nhập SQL Server và mật khẩu (nhập ẩn), sau đó tự tạo khóa JWT dùng chung cho các service. Nếu có JDK 22 tại `C:\Program Files\Java\jdk-22`, script tự chọn phiên bản đó; xem [QUICK_START.md](QUICK_START.md) để biết thêm.
+Chạy file `.bat`; nó gọi `start-all-services.ps1` để hỏi tên đăng nhập SQL Server và mật khẩu (nhập ẩn), rồi tự tạo khóa JWT dùng chung cho các service. Không cần mở file `.ps1` trực tiếp. Nếu có JDK 22 tại `C:\Program Files\Java\jdk-22`, script tự chọn phiên bản đó; xem [QUICK_START.md](QUICK_START.md) để biết thêm.
 
 Hoặc mở bốn terminal riêng và chạy `sbt run` trong từng thư mục `authservice`, `productservice`, `orderservice`, `reportingservice`. Đợi các dịch vụ khởi động xong rồi mở giao diện:
 

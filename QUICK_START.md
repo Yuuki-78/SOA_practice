@@ -24,7 +24,7 @@ Set-Location D:\SOA_pratice
 .\start-all-services.bat
 ```
 
-Script sẽ hỏi tên đăng nhập SQL Server (mặc định `sa`) và mật khẩu (nhập ẩn), sau đó tự tạo khóa JWT dùng chung trong lần chạy này. Thông tin chỉ được truyền cho các cửa sổ service ở máy local, không lưu vào mã nguồn.
+Chạy file `.bat`; file này gọi `start-all-services.ps1` để hỏi tên đăng nhập SQL Server (mặc định `sa`) và mật khẩu (nhập ẩn), rồi tự tạo khóa JWT dùng chung trong lần chạy này. Không cần mở file `.ps1` trực tiếp. Thông tin chỉ được truyền cho các cửa sổ service ở máy local, không lưu vào mã nguồn.
 
 **Đợi 30-60 giây** cho các service khởi động hoàn toàn.
 
