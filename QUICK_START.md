@@ -12,44 +12,25 @@ Script tạo các bảng `users`, `products`, `orders`, `order_items`, `orders_r
 
 ---
 
-## Bước 2: Cấu hình thông tin kết nối
-
-Các dịch vụ đọc thông tin đăng nhập SQL Server và khóa ký JWT từ biến môi trường, không lưu credential trong mã nguồn. Trong PowerShell sẽ dùng để khởi động dịch vụ, đặt:
-
-```powershell
-$env:SOA_DB_USERNAME = 'sa'
-$env:SOA_DB_PASSWORD = '<SQL_PASSWORD>'
-$env:SOA_JWT_SECRET = '<chuỗi ngẫu nhiên dài, dùng chung cho cả 4 service>'
-```
-
-Thay các giá trị mẫu bằng thông tin local của bạn. Không commit giá trị thật lên Git. Nếu đã từng công khai credential cũ, hãy đổi mật khẩu SQL Server và tạo khóa JWT mới; commit mới không xóa credential khỏi lịch sử Git.
-
----
-
-## Bước 3: Khởi động tất cả Services
+## Bước 2: Khởi động tất cả Services
 
 ### Cách 1: Dùng Batch Script (Khuyến nghị - Tự động)
 
 ```powershell
-# Chạy trong cùng PowerShell để dùng JDK 22 và các biến môi trường ở Bước 2
+# Chạy trong cùng PowerShell để dùng JDK 22
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-22'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 Set-Location D:\SOA_pratice
 .\start-all-services.bat
 ```
 
-Script sẽ:
-- ✅ Mở 4 terminal riêng biệt
-- ✅ Tự động start AuthService (port 9000)
-- ✅ Tự động start ProductService (port 9001)
-- ✅ Tự động start OrderService (port 9002)
-- ✅ Tự động start ReportingService (port 9003)
+Script sẽ hỏi tên đăng nhập SQL Server (mặc định `sa`) và mật khẩu (nhập ẩn), sau đó tự tạo khóa JWT dùng chung trong lần chạy này. Thông tin chỉ được truyền cho các cửa sổ service ở máy local, không lưu vào mã nguồn.
 
 **Đợi 30-60 giây** cho các service khởi động hoàn toàn.
 
 ### Cách 2: Start thủ công (Manual)
 
-Mở 4 cửa sổ PowerShell riêng. Đặt lại ba biến môi trường ở Bước 2 trong từng cửa sổ, đặt `JAVA_HOME` nếu cần dùng JDK 22, sau đó chạy `sbt run` trong thư mục service tương ứng:
+Mở 4 cửa sổ PowerShell riêng. Trong mỗi cửa sổ, đặt `SOA_DB_USERNAME`, `SOA_DB_PASSWORD` và cùng một `SOA_JWT_SECRET`; đặt `JAVA_HOME` nếu cần dùng JDK 22, sau đó chạy `sbt run` trong thư mục service tương ứng:
 
 ```bash
 # Terminal 1
@@ -71,7 +52,7 @@ sbt run
 
 ---
 
-## Bước 4: Kiểm tra Services đang chạy
+## Bước 3: Kiểm tra Services đang chạy
 
 Mở browser và truy cập:
 - http://localhost:9000 - AuthService ✓
@@ -89,7 +70,7 @@ Mở browser và truy cập:
 
 ---
 
-## Bước 5: Test APIs
+## Bước 4: Test APIs
 
 ### Cách 1: Dùng Batch Script (Tự động test cơ bản)
 
@@ -158,7 +139,7 @@ curl -X POST http://localhost:9002/order_items ^
 
 ---
 
-## Bước 6: Dừng tất cả Services
+## Bước 5: Dừng tất cả Services
 
 ### Cách 1: Dùng Batch Script
 

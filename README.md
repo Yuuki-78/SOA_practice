@@ -67,7 +67,7 @@ Từ thư mục gốc project, chạy script tạo schema/migration và dữ li�
 sqlcmd -S 127.0.0.1,1433 -U sa -P "<SQL_PASSWORD>" -i database\soa_sales.sql -b
 ```
 
-Thay placeholder bằng mật khẩu SQL Server của môi trường local. Trước khi chạy dịch vụ, đặt `SOA_DB_USERNAME`, `SOA_DB_PASSWORD` và `SOA_JWT_SECRET` trong PowerShell; xem [QUICK_START.md](QUICK_START.md) để biết ví dụ. Cả bốn service dùng chung một khóa JWT. Không đưa giá trị thật vào Git. Nếu credential cũ đã từng được công khai, hãy đổi mật khẩu SQL Server và tạo khóa JWT mới vì commit mới không xóa lịch sử Git. Script không xóa database hiện có; dữ liệu mẫu được thêm có điều kiện.
+Thay placeholder bằng mật khẩu SQL Server của môi trường local. Không đưa giá trị thật vào Git. Script không xóa database hiện có; dữ liệu mẫu được thêm có điều kiện.
 
 ### 2. Khởi động dịch vụ
 
@@ -76,6 +76,8 @@ Từ thư mục gốc, chạy:
 ```powershell
 .\start-all-services.bat
 ```
+
+Script sẽ hỏi tên đăng nhập SQL Server và mật khẩu (nhập ẩn), sau đó tự tạo khóa JWT dùng chung cho các service. Nếu có JDK 22 tại `C:\Program Files\Java\jdk-22`, script tự chọn phiên bản đó; xem [QUICK_START.md](QUICK_START.md) để biết thêm.
 
 Hoặc mở bốn terminal riêng và chạy `sbt run` trong từng thư mục `authservice`, `productservice`, `orderservice`, `reportingservice`. Đợi các dịch vụ khởi động xong rồi mở giao diện:
 
