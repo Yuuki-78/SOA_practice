@@ -84,7 +84,7 @@ Hoặc mở bốn terminal riêng và chạy `sbt run` trong từng thư mục `
 - http://localhost:9001 — giao diện quản lý Intertwined Fate
 - API: http://localhost:9000, http://localhost:9001, http://localhost:9002, http://localhost:9003
 
-Các cấu hình service hiện trỏ tới SQL Server local và database `soa_sales`; kiểm tra cổng, thông tin kết nối và các URL liên dịch vụ trong `application.conf` nếu môi trường của bạn khác.
+Các cấu hình dịch vụ hiện trỏ tới SQL Server cục bộ và cơ sở dữ liệu `soa_sales`. Nếu thông số môi trường triển khai khác, cập nhật cổng, thông tin kết nối và URL liên dịch vụ trong `application.conf`.
 
 ### Tài khoản mẫu local
 

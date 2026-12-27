@@ -1,8 +1,8 @@
-# 🚀 Quick Start Guide - SOA Services
+# Hướng dẫn cài đặt và kiểm thử hệ thống SOA
 
-## Bước 1: Chuẩn bị Database
+## 1. Chuẩn bị cơ sở dữ liệu
 
-Tất cả service dùng chung database `soa_sales`. Mở PowerShell tại thư mục project và chạy script nếu cần tạo lại database:
+Các dịch vụ sử dụng chung cơ sở dữ liệu `soa_sales`. Mở PowerShell tại thư mục dự án và chạy lệnh sau để tạo cơ sở dữ liệu hoặc cập nhật schema:
 
 ```powershell
 sqlcmd -S 127.0.0.1,1433 -U sa -P '<SQL_PASSWORD>' -i database\soa_sales.sql -b
@@ -12,125 +12,113 @@ Script tạo các bảng `users`, `products`, `orders`, `order_items`, `orders_r
 
 ---
 
-## Bước 2: Khởi động tất cả Services
+## 2. Khởi động các dịch vụ
 
-### Cách 1: Dùng Batch Script (Khuyến nghị - Tự động)
+### Khởi động bằng tập lệnh
 
 ```powershell
-# Chạy trong cùng PowerShell để dùng JDK 22
+# Thiết lập JDK 22 nếu cần
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-22'
 $env:Path = "$env:JAVA_HOME\bin;$env:Path"
 Set-Location D:\SOA_pratice
 .\start-all-services.bat
 ```
 
-Chạy file `.bat`; file này gọi `start-all-services.ps1` để hỏi tên đăng nhập SQL Server (mặc định `sa`) và mật khẩu (nhập ẩn), rồi tự tạo khóa JWT dùng chung trong lần chạy này. Không cần mở file `.ps1` trực tiếp. Thông tin chỉ được truyền cho các cửa sổ service ở máy local, không lưu vào mã nguồn.
+Tập lệnh `.bat` gọi `start-all-services.ps1`, yêu cầu tên đăng nhập SQL Server (mặc định `sa`) và mật khẩu (nhập ẩn), sau đó tạo khóa JWT dùng chung cho các dịch vụ trong lần chạy hiện tại. Không chạy trực tiếp tệp `.ps1`. Thông tin kết nối chỉ được truyền tới các tiến trình cục bộ và không được ghi vào mã nguồn.
 
-**Đợi 30-60 giây** cho các service khởi động hoàn toàn.
+Chờ các dịch vụ khởi động hoàn tất. Quá trình này thường mất khoảng 30–60 giây.
 
-### Cách 2: Start thủ công (Manual)
+### Khởi động thủ công
 
-Mở 4 cửa sổ PowerShell riêng. Trong mỗi cửa sổ, đặt `SOA_DB_USERNAME`, `SOA_DB_PASSWORD` và cùng một `SOA_JWT_SECRET`; đặt `JAVA_HOME` nếu cần dùng JDK 22, sau đó chạy `sbt run` trong thư mục service tương ứng:
+Mở bốn cửa sổ PowerShell riêng. Trong mỗi cửa sổ, khai báo thông tin SQL Server và cùng một giá trị khóa JWT:
 
-```bash
-# Terminal 1
-Set-Location D:\SOA_pratice\authservice
-sbt run
-
-# Terminal 2
-Set-Location D:\SOA_pratice\productservice
-sbt run
-
-# Terminal 3
-Set-Location D:\SOA_pratice\orderservice
-sbt run
-
-# Terminal 4
-Set-Location D:\SOA_pratice\reportingservice
-sbt run
+```powershell
+$env:SOA_DB_USERNAME = 'sa'
+$env:SOA_DB_PASSWORD = '<SQL_PASSWORD>'
+$env:SOA_JWT_SECRET = '<cùng một khóa bí mật dài cho cả bốn dịch vụ>'
 ```
+
+Thay các giá trị mẫu bằng thông tin của môi trường cục bộ. Không đưa mật khẩu hoặc khóa JWT thực tế vào Git. Đặt `JAVA_HOME` nếu cần sử dụng JDK 22, sau đó chạy `sbt run` trong thư mục tương ứng:
+
+| Dịch vụ | Thư mục |
+|---|---|
+| AuthService | `D:\SOA_pratice\authservice` |
+| ProductService | `D:\SOA_pratice\productservice` |
+| OrderService | `D:\SOA_pratice\orderservice` |
+| ReportingService | `D:\SOA_pratice\reportingservice` |
 
 ---
 
-## Bước 3: Kiểm tra Services đang chạy
+## 3. Kiểm tra dịch vụ
 
-Mở browser và truy cập:
-- http://localhost:9000 - AuthService ✓
-- http://localhost:9001 - Giao diện quản lý bán hàng (đăng nhập `admin` / `123456`) và ProductService API ✓
-- http://localhost:9002 - OrderService ✓
-- http://localhost:9003 - ReportingService ✓
+Truy cập các địa chỉ sau để kiểm tra:
+- http://localhost:9000 — AuthService
+- http://localhost:9001 — Giao diện quản lý bán hàng và ProductService API
+- http://localhost:9002 — OrderService
+- http://localhost:9003 — ReportingService
 
-Đăng nhập tại giao diện để quản lý sản phẩm, tạo/cập nhật đơn hàng và xem báo cáo. Các cổng còn lại là API, không phải trang giao diện.
+Đăng nhập tại giao diện ở cổng `9001` để quản lý sản phẩm, đơn hàng và báo cáo. Các cổng còn lại cung cấp API.
 
 ### Tài khoản mẫu và phân quyền
 
 - Quản trị viên: `admin` / `123456` — toàn quyền, có mục **Tài khoản** để đổi vai trò.
 - Nhân viên: `manager` / `123456` — quản lý sản phẩm, xử lý đơn, xem/lập báo cáo; không có quyền xóa dữ liệu hoặc đổi vai trò.
-- Đổi vai trò sẽ thu hồi token hiện tại của tài khoản đó; hãy đăng nhập lại để nhận quyền mới.
+- Khi vai trò tài khoản thay đổi, token hiện tại bị thu hồi. Người dùng cần đăng nhập lại để nhận quyền mới.
 
 ---
 
-## Bước 4: Test APIs
+## 4. Kiểm thử API
 
-### Cách 1: Dùng Batch Script (Tự động test cơ bản)
+### Kiểm thử cơ bản bằng tập lệnh
 
 ```bash
-# Double-click file này
+# Chạy từ thư mục gốc dự án
 test-apis.bat
 ```
 
-Script sẽ tự động:
-1. ✅ Kiểm tra services đang chạy
-2. ✅ Login và lấy JWT token
-3. ✅ Test GET products
-4. ✅ Test GET orders
-5. ✅ Test CREATE order
-6. ✅ Test ADD product to order (với stock check)
+Tập lệnh thực hiện các thao tác:
+1. Kiểm tra trạng thái các dịch vụ.
+2. Đăng nhập và nhận JWT.
+3. Gửi yêu cầu lấy danh sách sản phẩm và đơn hàng.
+4. Tạo đơn hàng và thêm sản phẩm, có kiểm tra tồn kho.
 
-### Cách 2: Dùng Postman (Test chi tiết)
+### Kiểm thử bằng Postman
 
-1. **Import Collection:**
-   - Mở Postman
-   - Import file: `SOA_Services.postman_collection.json`
+1. Mở Postman và import `SOA_Services.postman_collection.json`.
 
-2. **Tạo Environment:**
-   - Tạo environment mới tên "SOA Local"
-   - Thêm variable: `jwt_token` (để lưu token)
+2. Tạo environment tên `SOA Local` và thêm biến `jwt_token`.
 
-3. **Chạy Tests:**
-   - Chạy folder "1. Authentication" → Login để lấy token
-   - Token sẽ tự động lưu vào environment variable
-   - Chạy các folder còn lại theo thứ tự để tạo đơn, thêm sản phẩm, hoàn tất đơn và lập báo cáo
-   - Request "Create Product" là tùy chọn; bỏ chọn nếu không muốn thêm sản phẩm kiểm thử
+3. Chạy request đăng nhập trong nhóm `1. Authentication` để lưu token. Sau đó chạy các nhóm request còn lại theo thứ tự.
+4. Request `Create Product` là tùy chọn; bỏ qua nếu không cần tạo sản phẩm kiểm thử.
 
-> Collection tạo dữ liệu đơn hàng/báo cáo và làm giảm tồn kho ròng 1 sản phẩm trong quy trình mẫu. Chỉ chạy trên database kiểm thử; không chạy lặp nếu không muốn phát sinh thêm dữ liệu.
+> Bộ request tạo dữ liệu đơn hàng và báo cáo, đồng thời làm giảm tồn kho ròng một sản phẩm trong quy trình mẫu. Chỉ chạy trên cơ sở dữ liệu kiểm thử; mỗi lần chạy sẽ phát sinh dữ liệu mới.
 
-### Cách 3: Dùng curl (Manual)
+### Kiểm thử thủ công bằng curl
 
 ```bash
-# 1. Login
+# 1. Đăng nhập
 curl -X POST http://localhost:9000/auth/login ^
   -H "Content-Type: application/json" ^
   -d "{\"username\":\"admin\",\"password\":\"123456\"}"
 
-# Response: {"token":"eyJ..."}
-# Copy token này!
+# Phản hồi mẫu: {"token":"eyJ..."}
+# Dùng token nhận được trong các yêu cầu tiếp theo.
 
-# 2. Get Products
+# 2. Lấy danh sách sản phẩm
 curl -X GET http://localhost:9001/products ^
   -H "Authorization: Bearer YOUR_TOKEN_HERE"
 
-# 3. Get Orders
+# 3. Lấy danh sách đơn hàng
 curl -X GET http://localhost:9002/orders ^
   -H "Authorization: Bearer YOUR_TOKEN_HERE"
 
-# 4. Create Order
+# 4. Tạo đơn hàng
 curl -X POST http://localhost:9002/orders ^
   -H "Authorization: Bearer YOUR_TOKEN_HERE" ^
   -H "Content-Type: application/json" ^
   -d "{\"customer_name\":\"John Doe\",\"customer_email\":\"john@example.com\"}"
 
-# 5. Add Product to Order (Auto check stock)
+# 5. Thêm sản phẩm vào đơn hàng
 curl -X POST http://localhost:9002/order_items ^
   -H "Authorization: Bearer YOUR_TOKEN_HERE" ^
   -H "Content-Type: application/json" ^
@@ -139,159 +127,138 @@ curl -X POST http://localhost:9002/order_items ^
 
 ---
 
-## Bước 5: Dừng tất cả Services
+## 5. Dừng các dịch vụ
 
-### Cách 1: Dùng Batch Script
+### Dừng bằng tập lệnh
 
 ```bash
-# Double-click file này
+# Chạy từ thư mục gốc dự án
 stop-all-services.bat
 ```
 
-### Cách 2: Manual
+### Dừng thủ công
 
-Đóng 3 terminal windows hoặc nhấn `Ctrl+C` trong mỗi terminal.
-
----
-
-## 📋 Checklist Hoàn thành Bài thực hành
-
-### ✅ Yêu cầu bắt buộc:
-
-- [ ] Database `soa_sales` đã được tạo
-- [ ] Bảng `orders` và `order_items` có dữ liệu mẫu
-- [ ] OrderService chạy trên port 9002
-- [ ] API GET /orders hoạt động
-- [ ] API GET /orders/:id hoạt động
-- [ ] API POST /orders hoạt động
-- [ ] API PUT /orders/:id hoạt động
-- [ ] API DELETE /orders/:id hoạt động
-- [ ] API GET /order_items hoạt động
-- [ ] API GET /order_items/:id hoạt động
-- [ ] API POST /order_items hoạt động
-- [ ] API PUT /order_items/:id hoạt động
-- [ ] API DELETE /order_items/:id hoạt động
-- [ ] JWT Authentication hoạt động (tất cả API yêu cầu token)
-- [ ] Kiểm tra tồn kho từ ProductService khi tạo order_item
-
-### ✅ Tính năng nâng cao:
-
-- [x] Tự động tính tổng tiền đơn hàng (total_amount)
-- [x] Kiểm tra tồn kho tự động khi thêm sản phẩm
-- [x] Trả về lỗi nếu sản phẩm không đủ hàng
-- [x] Cập nhật total_amount khi thêm/sửa/xóa order_item
-- [x] Database trigger cho updated_at
-- [x] Foreign key constraint giữa orders và order_items
+Đóng các cửa sổ terminal của dịch vụ hoặc nhấn `Ctrl+C` trong từng cửa sổ.
 
 ---
 
-## 🐛 Troubleshooting
+## 6. Nội dung kiểm thử
 
-### Lỗi: "SBT not found"
+Các nội dung kiểm thử cơ bản:
 
-**Giải pháp:** Install SBT từ https://www.scala-sbt.org/download.html
+- Database `soa_sales` được tạo và có dữ liệu mẫu.
+- OrderService hoạt động trên cổng `9002`.
+- Các API đọc, tạo, cập nhật và xóa đơn hàng hoạt động theo quyền được cấp.
+- Các API đọc, tạo, cập nhật và xóa chi tiết đơn hoạt động theo quyền được cấp.
+- JWT được yêu cầu đối với các API nghiệp vụ.
+- OrderService kiểm tra tồn kho qua ProductService khi thêm sản phẩm vào đơn.
 
-### Lỗi: "Cannot connect to database"
+Các chức năng bổ sung:
+
+- Tự động tính tổng tiền đơn hàng (`total_amount`).
+- Kiểm tra tồn kho và từ chối yêu cầu khi số lượng không đủ.
+- Cập nhật tổng tiền khi thêm, sửa hoặc xóa chi tiết đơn.
+- Tự động cập nhật `updated_at` bằng trigger cơ sở dữ liệu.
+- Ràng buộc khóa ngoại giữa `orders` và `order_items`.
+
+## 7. Khắc phục sự cố
+
+### Không tìm thấy SBT
+
+Cài đặt SBT từ https://www.scala-sbt.org/download.html.
+
+### Không kết nối được cơ sở dữ liệu
 
 **Kiểm tra:**
 ```bash
-# Test SQL Server connection
+# Kiểm tra kết nối SQL Server
 sqlcmd -S 127.0.0.1,1433 -U sa -P '<SQL_PASSWORD>' -Q "SELECT @@VERSION"
 ```
 
 **Giải pháp:**
-- Đảm bảo SQL Server đang chạy
-- Kiểm tra username/password trong `conf/application.conf`
-- Đảm bảo database `soa_sales` đã được tạo bằng `database\soa_sales.sql`
+- Xác nhận SQL Server đang chạy và cho phép kết nối TCP.
+- Xác nhận tên đăng nhập và mật khẩu SQL Server.
+- Tạo database `soa_sales` bằng `database\soa_sales.sql` nếu chưa có.
 
-### Lỗi: "Port already in use"
+### Cổng đã được sử dụng
 
 **Giải pháp:**
 ```bash
-# Tìm process đang dùng port
+# Tìm tiến trình đang sử dụng cổng 9002
 netstat -ano | findstr :9002
 
-# Kill process
+# Dừng tiến trình theo PID
 taskkill /PID <PID_NUMBER> /F
 ```
 
-### Lỗi: "Token không hợp lệ"
+### Token không hợp lệ
 
 **Giải pháp:**
-- Lấy token mới từ AuthService
-- Đảm bảo biến môi trường `SOA_JWT_SECRET` có cùng giá trị ở tất cả service
+- Đăng nhập lại để lấy token mới.
+- Xác nhận `SOA_JWT_SECRET` có cùng giá trị trong tất cả dịch vụ.
 
-### Lỗi: "Không thể lấy thông tin sản phẩm từ ProductService"
+### Không lấy được thông tin sản phẩm từ ProductService
 
 **Kiểm tra:**
 ```bash
-# Test ProductService
+# Kiểm tra ProductService
 curl http://localhost:9001/products/1 ^
   -H "Authorization: Bearer YOUR_TOKEN"
 ```
 
 **Giải pháp:**
-- Đảm bảo ProductService đang chạy
-- Kiểm tra `productservice.url` trong `orderservice/conf/application.conf`
+- Xác nhận ProductService đang chạy.
+- Xác nhận `productservice.url` trong `orderservice/conf/application.conf`.
 
 ---
 
-## 📚 Tài liệu thêm
+## 8. Tài liệu liên quan
 
-- **README.md** - Chi tiết về OrderService
-- **TESTING.md** - Hướng dẫn test chi tiết
-- **database/soa_sales.sql** - Schema dùng chung cho toàn hệ thống
+- [orderservice/README.md](orderservice/README.md) - API và quy tắc nghiệp vụ của OrderService
+- [orderservice/TESTING.md](orderservice/TESTING.md) - Hướng dẫn kiểm thử OrderService
+- [database/soa_sales.sql](database/soa_sales.sql) - Schema dùng chung cho toàn hệ thống
 
 ---
 
-## 🎯 Demo Flow hoàn chỉnh
+## 9. Quy trình kiểm thử minh họa
 
 ```
-1. Start all services (start-all-services.bat)
-   └─> AuthService (9000), ProductService (9001), OrderService (9002)
+1. Khởi động các dịch vụ (start-all-services.bat)
+   └─> AuthService (9000), ProductService (9001), OrderService (9002), ReportingService (9003)
 
-2. Login
-   └─> POST /auth/login → Get JWT token
+2. Đăng nhập
+   └─> POST /auth/login → nhận JWT
 
-3. Xem sản phẩm có sẵn
-   └─> GET /products → Lấy danh sách sản phẩm và tồn kho
+3. Xem sản phẩm hiện có
+   └─> GET /products → lấy danh sách sản phẩm và tồn kho
 
 4. Tạo đơn hàng
-   └─> POST /orders → Tạo đơn hàng với thông tin khách hàng
+   └─> POST /orders → tạo đơn với thông tin khách hàng
 
 5. Thêm sản phẩm vào đơn
    └─> POST /order_items → OrderService tự động:
-       ├─> Gọi ProductService kiểm tra sản phẩm
-       ├─> Kiểm tra và cập nhật tồn kho
-       ├─> Lưu giá bán và giá vốn tại thời điểm đặt hàng
-       └─> Cập nhật tổng tiền đơn hàng
+       ├─> gọi ProductService để kiểm tra sản phẩm
+       ├─> kiểm tra và cập nhật tồn kho
+       ├─> lưu giá bán và giá vốn tại thời điểm đặt hàng
+       └─> cập nhật tổng tiền đơn hàng
 
-   Không gọi PUT /products/:id để trừ kho lần nữa từ client; OrderService đã cập nhật ProductService trong bước này.
+   Không gọi PUT /products/:id để trừ kho lần nữa; OrderService đã cập nhật tồn kho trong bước này.
 
 6. Xem đơn hàng
-   └─> GET /orders/1 → Xem chi tiết đơn đã tạo
+   └─> GET /orders/1 → xem thông tin đơn hàng
 
 7. Cập nhật trạng thái
    └─> PUT /orders/1 {"status":"completed"}
 
 8. Tạo báo cáo
    ├─> POST /reports/orders {"order_id":1} → nhận order_report_id
-   └─> POST /reports/products với order_report_id và danh sách sản phẩm đã bán
-9. Test case không đủ hàng
+   └─> POST /reports/products với order_report_id và danh sách sản phẩm
+
+9. Kiểm tra trường hợp tồn kho không đủ
    └─> POST /order_items {quantity: 9999}
-       └─> ❌ Error: "Sản phẩm không đủ tồn kho"
+       └─> API trả về lỗi "Sản phẩm không đủ tồn kho"
 ```
 
----
+## 10. Kết luận
 
-## ✅ Kết luận
-
-Bạn đã có:
-- ✅ 3 services hoạt động độc lập (SOA)
-- ✅ JWT authentication
-- ✅ Inter-service communication (OrderService → ProductService)
-- ✅ Kiểm tra tồn kho tự động
-- ✅ RESTful APIs đầy đủ
-- ✅ Scripts tự động hóa test
-
-**Chúc bạn hoàn thành tốt bài thực hành! 🎉**
+Hệ thống gồm bốn dịch vụ SOA, xác thực JWT, giao tiếp liên dịch vụ giữa OrderService và ProductService, kiểm tra tồn kho tự động, các REST API nghiệp vụ và tập lệnh hỗ trợ kiểm thử.
