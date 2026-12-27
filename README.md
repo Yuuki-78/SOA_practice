@@ -49,7 +49,7 @@ Mọi API nghiệp vụ yêu cầu header `Authorization: Bearer <JWT>`, ngoại
 | OrderService | `GET|POST /orders`, `GET|PUT|DELETE /orders/:id`; `GET|POST /order_items`, `GET|PUT|DELETE /order_items/:id` |
 | ReportingService | `GET|POST /reports/orders`, `GET|DELETE /reports/orders/:id`; `GET|POST /reports/products`, `GET|DELETE /reports/products/:id` |
 
-Chi tiết request, quy tắc tồn kho và cấu trúc báo cáo: [OrderService](orderservice/README.md), [ReportingService](reportingservice/README.md).
+Chi tiết API sản phẩm, quy tắc đơn hàng và cấu trúc báo cáo: [ProductService](productservice/README.md), [OrderService](orderservice/README.md), [ReportingService](reportingservice/README.md).
 
 ## Cài đặt và chạy trên Windows
 

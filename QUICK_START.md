@@ -214,8 +214,10 @@ curl http://localhost:9001/products/1 ^
 
 ## 8. Tài liệu liên quan
 
+- [productservice/README.md](productservice/README.md) - API và giao diện quản lý sản phẩm
 - [orderservice/README.md](orderservice/README.md) - API và quy tắc nghiệp vụ của OrderService
 - [orderservice/TESTING.md](orderservice/TESTING.md) - Hướng dẫn kiểm thử OrderService
+- [reportingservice/README.md](reportingservice/README.md) - API và quy tắc lập báo cáo
 - [database/soa_sales.sql](database/soa_sales.sql) - Schema dùng chung cho toàn hệ thống
 
 ---
